@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tassili"
+version = "0.1.0"
+description = "Facturation électronique simple pour les PME françaises (EN 16931 / Factur-X CII)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["facture", "e-invoicing", "factur-x", "en16931", "cii", "france"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+tassili = "tassili.cli:main"

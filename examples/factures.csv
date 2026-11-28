@@ -1,0 +1,4 @@
+number,issue_date,due_date,buyer_name,buyer_siren,buyer_vat,buyer_address,buyer_postcode,buyer_city,buyer_email,description,quantity,unit_price,vat_rate
+F-2026-0100,2026-11-27,2026-12-27,Client Démo SAS,987654324,FR14987654324,5 avenue des Champs,75008,Paris,compta@client-demo.fr,Maintenance mensuelle,1,300,20
+F-2026-0100,2026-11-27,2026-12-27,Client Démo SAS,987654324,FR14987654324,5 avenue des Champs,75008,Paris,compta@client-demo.fr,Intervention urgente,2,95,20
+F-2026-0101,2026-11-27,2026-12-27,Boulangerie Martin,552081317,FR03552081317,3 place du Marché,13001,Marseille,,Formation caisse,1,250,20

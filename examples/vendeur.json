@@ -1,0 +1,12 @@
+{
+  "seller": {
+    "name": "Atelier Exemple SARL",
+    "siren": "123456782",
+    "vat_id": "FR11123456782",
+    "address": "12 rue de la République",
+    "postcode": "69002",
+    "city": "Lyon",
+    "email": "factures@atelier-exemple.fr"
+  },
+  "payment_iban": "FR7630006000011234567890189"
+}
