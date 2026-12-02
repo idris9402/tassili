@@ -1,0 +1,45 @@
+name: Conformance
+# Checks generated files against the official validators:
+#  - veraPDF (PDF/A-3b) for the Factur-X PDFs
+#  - EN 16931 CII Schematron (ConnectingEurope/eInvoicing-EN16931) for the XML
+# Manual + weekly, so a validator release cannot break normal CI.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+  pull_request:
+    paths: ["tassili/pdf.py", "tassili/cii.py", "scripts/**", ".github/workflows/conformance.yml"]
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[pdf]" saxonche
+
+      - name: Generate sample invoices
+        run: |
+          tassili batch examples/factures.csv --seller examples/vendeur.json -o out --pdf
+          tassili convert examples/facture.json -o out --pdf
+          ls out
+
+      - name: veraPDF (PDF/A-3b)
+        run: |
+          docker run --rm -v "$PWD/out:/data" verapdf/cli:latest \
+            --flavour 3b --format text /data/*.pdf | tee verapdf.txt
+          ! grep -q "^FAIL" verapdf.txt
+
+      - name: EN 16931 Schematron (CII)
+        run: |
+          gh release download --repo ConnectingEurope/eInvoicing-EN16931 \
+            --pattern '*validation*.zip' --dir schematron
+          unzip -q schematron/*.zip -d schematron/unzipped
+          XSLT=$(find schematron/unzipped -ipath '*cii*' -iname '*validation*.xslt' | head -1)
+          echo "Using $XSLT"
+          test -n "$XSLT"
+          python scripts/check_schematron.py "$XSLT" out/*.xml
