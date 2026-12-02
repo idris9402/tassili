@@ -48,6 +48,19 @@ if report["ok"]:
     open("facture.xml", "wb").write(to_cii(inv))
 ```
 
+## PDF Factur-X (optionnel, expérimental)
+
+Le cœur n'a aucune dépendance. Pour produire en plus un **PDF Factur-X** (PDF lisible + XML embarqué, métadonnées PDF/A-3, polices intégrées) :
+
+```bash
+pip install -e ".[pdf]"
+tassili convert examples/facture.json -o out/ --pdf     # → out/F-2026-0042.xml + .pdf
+tassili batch examples/factures.csv --seller examples/vendeur.json -o out/ --pdf
+tassili extract out/F-2026-0042.pdf                     # affiche le XML embarqué
+```
+
+⚠️ Non encore validé avec veraPDF (conformité PDF/A-3) ni avec le Schematron officiel EN 16931 : ne pas considérer comme conforme sans validation externe.
+
 ## Tassili Cloud (payant)
 
 Le cœur reste gratuit et open source (MIT). **Tassili Cloud** ajoute :

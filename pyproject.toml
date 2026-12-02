@@ -14,6 +14,13 @@ keywords = ["facture", "e-invoicing", "factur-x", "en16931", "cii", "france"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+pdf = ["pikepdf>=9", "reportlab>=4"]
 
 [project.scripts]
 tassili = "tassili.cli:main"
+
+[tool.setuptools]
+packages = ["tassili"]
+
+[tool.setuptools.package-data]
+tassili = ["fonts/*"]

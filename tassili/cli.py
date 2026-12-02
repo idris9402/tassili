@@ -1,4 +1,4 @@
-"""tassili check FILE.json | tassili convert FILE.json | tassili batch FILE.csv --seller S.json"""
+"""tassili check FILE.json | convert FILE.json [--pdf] | batch FILE.csv --seller S.json [--pdf] | extract FILE.pdf"""
 import argparse
 import os
 import sys
@@ -18,12 +18,36 @@ def _report(inv, res):
         print("  ⚠", w)
 
 
-def _write(inv, outdir):
+def _write(inv, outdir, pdf=False):
     os.makedirs(outdir, exist_ok=True)
+    xml = to_cii(inv)
     path = os.path.join(outdir, f"{inv.number}.xml")
     with open(path, "wb") as fh:
-        fh.write(to_cii(inv))
+        fh.write(xml)
     print("  →", path)
+    if pdf:
+        try:
+            from .pdf import make_facturx
+        except ImportError:
+            sys.exit("Le PDF Factur-X demande les dépendances optionnelles : pip install 'tassili[pdf]'")
+        path = os.path.join(outdir, f"{inv.number}.pdf")
+        with open(path, "wb") as fh:
+            fh.write(make_facturx(inv, xml))
+        print("  →", path)
+
+
+def _extract(path):
+    try:
+        from .pdf import extract_xml
+    except ImportError:
+        sys.exit("L'extraction demande les dépendances optionnelles : pip install 'tassili[pdf]'")
+    with open(path, "rb") as fh:
+        xml = extract_xml(fh.read())
+    if xml is None:
+        print("Aucun XML Factur-X trouvé dans ce PDF.", file=sys.stderr)
+        return 1
+    sys.stdout.buffer.write(xml)
+    return 0
 
 
 def main(argv=None):
@@ -35,11 +59,18 @@ def main(argv=None):
     v.add_argument("file")
     v.add_argument("-o", "--outdir", default="out")
     v.add_argument("--force", action="store_true", help="générer même en cas d'erreur")
+    v.add_argument("--pdf", action="store_true", help="produire aussi le PDF Factur-X (pip install 'tassili[pdf]')")
     b = sub.add_parser("batch", help="CSV → une facture XML par numéro")
     b.add_argument("file")
     b.add_argument("--seller", required=True, help="profil vendeur JSON")
     b.add_argument("-o", "--outdir", default="out")
+    b.add_argument("--pdf", action="store_true", help="produire aussi les PDF Factur-X")
+    x = sub.add_parser("extract", help="extraire le XML embarqué d'un PDF Factur-X (stdout)")
+    x.add_argument("file")
     a = p.parse_args(argv)
+
+    if a.cmd == "extract":
+        return _extract(a.file)
 
     invoices = load_csv(a.file, a.seller) if a.cmd == "batch" else [Invoice.from_json(a.file)]
     failed = 0
@@ -49,7 +80,7 @@ def main(argv=None):
         if not res["ok"]:
             failed += 1
         if a.cmd != "check" and (res["ok"] or getattr(a, "force", False)):
-            _write(inv, a.outdir)
+            _write(inv, a.outdir, pdf=getattr(a, "pdf", False))
     return 1 if failed else 0
 
 
