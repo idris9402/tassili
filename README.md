@@ -66,7 +66,7 @@ tassili extract out/F-2026-0042.pdf                     # affiche le XML embarqu
 Le cœur reste gratuit et open source (MIT). **Tassili Cloud** ajoute :
 
 - 🌐 Interface web : créer une facture en 1 minute, sans rien installer
-- 📎 PDF Factur-X complet (PDF/A-3 + XML embarqué)
+- 📎 PDF Factur-X **certifié conforme** (validation PDF/A-3 + Schematron EN 16931 à chaque envoi), modèles de facture personnalisés (logo, mentions)
 - 🔌 Connexion directe aux plateformes agréées (PA) pour l'envoi et la réception
 - 📥 Import depuis Excel, Sage, EBP, QuickBooks · archivage légal 10 ans
 - 👨‍💼 Espace expert-comptable multi-clients
