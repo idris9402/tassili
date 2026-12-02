@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tassili"
+version = "0.1.0"
+description = "Open-source Factur-X / EN 16931 e-invoicing toolkit for French SMEs"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [{name = "Aissa Idris"}]
+keywords = ["factur-x", "e-invoicing", "en16931", "facturation-electronique", "pdf-a3"]
+dependencies = ["lxml>=5", "pikepdf>=9", "reportlab>=4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+tassili = "tassili.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tassili = ["fonts/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,0 +1,28 @@
+{
+  "number": "FA-2026-0042",
+  "issue_date": "2026-11-28",
+  "due_date": "2026-12-28",
+  "delivery_date": "2026-11-25",
+  "currency": "EUR",
+  "buyer_reference": "PO-7781",
+  "payment_terms": "Paiement à 30 jours par virement",
+  "iban": "FR76 3000 6000 0112 3456 7890 189",
+  "seller": {
+    "name": "Atelier Exemple SARL",
+    "siren": "123456782",
+    "vat_id": "FR11123456782",
+    "email": "factures@atelier-exemple.fr",
+    "address": {"line1": "12 rue des Artisans", "postcode": "69002", "city": "Lyon", "country": "FR"}
+  },
+  "buyer": {
+    "name": "Client Démo SAS",
+    "siren": "987654324",
+    "vat_id": "FR14987654324",
+    "address": {"line1": "5 avenue du Port", "postcode": "13002", "city": "Marseille", "country": "FR"}
+  },
+  "lines": [
+    {"name": "Développement site web", "quantity": 3, "unit_price": 450.00, "unit_code": "DAY", "vat_rate": 20},
+    {"name": "Hébergement annuel", "quantity": 1, "unit_price": 120.00, "vat_rate": 20},
+    {"name": "Livre technique", "quantity": 2, "unit_price": 35.50, "vat_rate": 5.5}
+  ]
+}
