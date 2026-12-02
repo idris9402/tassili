@@ -30,16 +30,22 @@ jobs:
 
       - name: veraPDF (PDF/A-3b)
         run: |
+          # NB: the glob must not be expanded by the host shell; pass the directory.
+          n=$(ls out/*.pdf | wc -l); echo "PDF files to check: $n"; test "$n" -gt 0
           docker run --rm -v "$PWD/out:/data" verapdf/cli:latest \
-            --flavour 3b --format text /data/*.pdf | tee verapdf.txt
-          ! grep -q "^FAIL" verapdf.txt
+            --flavour 3b --format text --recurse /data | tee verapdf.txt
+          test "$(grep -c '^PASS' verapdf.txt)" -eq "$n"   # every PDF must be reported PASS
+          ! grep -q '^FAIL' verapdf.txt
 
       - name: EN 16931 Schematron (CII)
         run: |
-          gh release download --repo ConnectingEurope/eInvoicing-EN16931 \
-            --pattern '*validation*.zip' --dir schematron
-          unzip -q schematron/*.zip -d schematron/unzipped
-          XSLT=$(find schematron/unzipped -ipath '*cii*' -iname '*validation*.xslt' | head -1)
+          R=ConnectingEurope/eInvoicing-EN16931
+          echo "Release assets:"; gh release view --repo $R --json tagName,assets --jq '.tagName, (.assets[].name)'
+          ASSET=$(gh release view --repo $R --json assets --jq '[.assets[].name | select(test("cii"; "i") and endswith(".zip"))][0]')
+          echo "Using asset: $ASSET"; test -n "$ASSET" && test "$ASSET" != "null"
+          gh release download --repo $R --pattern "$ASSET" --dir schematron
+          unzip -q "schematron/$ASSET" -d schematron/unzipped; find schematron/unzipped -type f | head -30
+          XSLT=$(find schematron/unzipped -iname '*.xslt' -ipath '*cii*' | head -1)
           echo "Using $XSLT"
           test -n "$XSLT"
           python scripts/check_schematron.py "$XSLT" out/*.xml
