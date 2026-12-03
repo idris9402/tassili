@@ -204,10 +204,10 @@ def create_invoice(request: Request, payload: Dict[str, Any], _: str = Depends(r
     except Exception as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     report = validate(invoice)
-    if not report["ok"]:
-        raise HTTPException(status_code=422, detail=report)
+    status = "validated" if report["ok"] else "draft"
     try:
-        return store.create_invoice(organization_id, payload, "validated", "api-key")
+        saved = store.create_invoice(organization_id, payload, status, "api-key")
+        return {**saved, "validation": report}
     except Exception as exc:
         raise HTTPException(status_code=409, detail="invoice number already exists or organization not found") from exc
 
