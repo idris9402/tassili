@@ -27,6 +27,10 @@ def siren_ok(siren: str) -> bool:
     return bool(re.fullmatch(r"\d{9}", siren or "")) and luhn_ok(siren)
 
 
+def siret_ok(siret: str) -> bool:
+    return bool(re.fullmatch(r"\d{14}", siret or "")) and luhn_ok(siret)
+
+
 def fr_vat_from_siren(siren: str) -> str:
     key = (12 + 3 * (int(siren) % 97)) % 97
     return f"FR{key:02d}{siren}"
@@ -45,6 +49,11 @@ def _party(p: Party, role: str, errors: List[str], warnings: List[str], vat_requ
             errors.append(f"{role} : SIREN obligatoire pour une entreprise française")
         elif not siren_ok(p.siren):
             errors.append(f"{role} : SIREN invalide ({p.siren})")
+        if p.siret:
+            if not siret_ok(p.siret):
+                errors.append(f"{role} : SIRET invalide ({p.siret})")
+            elif p.siren and p.siret[:9] != p.siren:
+                errors.append(f"{role} : le SIRET ne correspond pas au SIREN ({p.siret})")
         if p.vat_id and not fr_vat_ok(p.vat_id):
             expected = fr_vat_from_siren(p.siren) if p.siren and siren_ok(p.siren) else "FRxx + SIREN"
             errors.append(f"{role} : numéro de TVA invalide ({p.vat_id}) — attendu {expected}")
