@@ -378,6 +378,7 @@ class PeppolSmpClient:
         endpoints = self.fetch_service_metadata(participant, document_type_id, process_id, sml_domain)
         for endpoint in endpoints:
             if endpoint.transport_profile == PEPPOL_AS4_TRANSPORT_PROFILE and endpoint.certificate and endpoint_is_active(endpoint):
+                validate_peppol_certificate(endpoint.certificate)
                 return endpoint
         raise PeppolSmpLookupError("No active AS4 endpoint with certificate found")
 
