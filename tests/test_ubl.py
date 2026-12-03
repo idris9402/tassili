@@ -12,7 +12,7 @@ def inv():
     seller = Party(
         "Seller",
         siren="123456789",
-        vat_id="FR11123456782",
+        vat_id="FR32123456789",
         address="1 Rue A",
         postcode="75001",
         city="Paris",
@@ -22,7 +22,7 @@ def inv():
     )
     buyer = Party(
         "Buyer",
-        vat_id="FR14987654324",
+        vat_id="FR00149876543",
         address="2 Rue B",
         postcode="69001",
         city="Lyon",
