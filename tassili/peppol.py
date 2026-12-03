@@ -804,24 +804,30 @@ def build_native_as4_mime(
     content_id: str = "<tassili-payload>",
     action: str = "http://docs.oasis-open.org/ebxml-msg/as4/200902/action",
 ) -> bytes:
-    """Build an AS4 SwA multipart message with explicit root/action metadata."""
+    """Build an AS4 SwA multipart message using RFC 2046 CRLF framing."""
     boundary = "----tassili-" + uuid.uuid4().hex
+    crlf = "\r\n"
     headers = (
-        f'MIME-Version: 1.0\\r\\n'
+        f'MIME-Version: 1.0{crlf}'
         f'Content-Type: multipart/related; type="application/soap+xml"; '
-        f'start="<tassili-soap>"; boundary="{boundary}"\\r\\n'
-        f'\\r\\n'
+        f'start="<tassili-soap>"; boundary="{boundary}"{crlf}'
+        f'{crlf}'
     )
     soap_part = (
-        f"--{boundary}\\r\\n"
-        'Content-Type: application/soap+xml; charset=UTF-8; action="' + action + '"\\r\\n'
-        'Content-ID: <tassili-soap>\\r\\n'
-        '\\r\\n'
-    ).encode() + signed_soap + b"\\r\\n"
+        f"--{boundary}{crlf}"
+        f'Content-Type: application/soap+xml; charset=UTF-8; action="{action}"{crlf}'
+        f'Content-ID: <tassili-soap>{crlf}'
+        f'{crlf}'
+    ).encode("ascii") + signed_soap + crlf.encode("ascii")
     payload_part = (
-        f"--{boundary}\\r\\n"
-        'Content-Type: application/octet-stream\\r\\n'
-        'Content-ID: ' + content_id + '\\r\\n'
-        '\\r\\n'
-    ).encode() + encrypted_payload + b"\\r\\n"
-    return headers.encode() + soap_part + payload_part + f"--{boundary}--\\r\\n".encode()
+        f"--{boundary}{crlf}"
+        f'Content-Type: application/octet-stream{crlf}'
+        f'Content-ID: {content_id}{crlf}'
+        f'{crlf}'
+    ).encode("ascii") + encrypted_payload + crlf.encode("ascii")
+    return (
+        headers.encode("ascii")
+        + soap_part
+        + payload_part
+        + f"--{boundary}--{crlf}".encode("ascii")
+    )
