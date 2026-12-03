@@ -69,3 +69,29 @@ def test_store_document_archive_and_audit(tmp_path):
     assert stored["content"] == b"PDF-DATA"
     audit = store.list_audit_log(org["id"])
     assert any(item["action"] == "archive" and item["entity_type"] == "document" for item in audit)
+
+
+def test_render_archives_generated_documents(tmp_path, monkeypatch):
+    monkeypatch.setenv("TASSILI_DB_PATH", str(tmp_path / "api.db"))
+    from fastapi.testclient import TestClient
+    import importlib
+    api = importlib.import_module("tassili.api")
+    api.store = Store(str(tmp_path / "api.db"))
+    org = api.store.create_organization("Render Demo", "fr", "owner@example.test", "correct horse battery")
+    token = api.store.create_session(org["owner_user_id"])
+    client = TestClient(api.app)
+    payload = {
+        "number": "ARCH-1", "issue_date": "2026-12-03",
+        "seller": {"name": "Seller", "country": "FR"},
+        "buyer": {"name": "Buyer", "country": "FR"},
+        "lines": [{"description": "Service", "quantity": 1, "unit_price": 100, "vat_rate": 20, "unit": "C62", "vat_category": "S"}],
+        "currency": "EUR", "profile": "eu",
+    }
+    headers = {"Authorization": "Bearer " + token, "X-Organization-ID": org["id"]}
+    created = client.post("/v1/invoices", json=payload, headers=headers)
+    assert created.status_code == 200
+    invoice_id = created.json()["id"]
+    rendered = client.post(f"/v1/invoices/{invoice_id}/render", headers=headers)
+    assert rendered.status_code == 200
+    docs = api.store.list_documents(org["id"], invoice_id)
+    assert {d["document_type"] for d in docs} >= {"cii", "ubl"}
