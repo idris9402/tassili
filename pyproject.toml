@@ -16,7 +16,7 @@ keywords = ["invoice", "e-invoicing", "factur-x", "en16931", "cii", "ubl", "pepp
 dev = ["pytest", "lxml>=5", "saxonche>=12"]
 pdf = ["pikepdf>=9", "reportlab>=4"]
 validation = ["lxml>=5", "saxonche>=12"]
-peppol = ["dnspython>=2.6"]
+peppol = ["dnspython>=2.6", "cryptography>=44"]
 api = ["fastapi>=0.115", "uvicorn>=0.32"]
 postgres = ["psycopg[binary]>=3.2,<3.3"]
 excel = ["openpyxl>=3.1"]
