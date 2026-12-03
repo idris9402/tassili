@@ -71,5 +71,11 @@ jobs:
           gh release download --repo $R --archive=zip --dir sch/peppol
           for z in sch/peppol/*.zip; do unzip -q -o "$z" -d sch/peppol/x; done
           find sch/peppol/x -iname '*.xslt' -o -iname '*.sch' | head -40
-          XSLT=$(find sch/peppol/x -iname 'PEPPOL-EN16931-UBL.xslt' | head -1); echo "Using $XSLT"; test -n "$XSLT"
-          python scripts/check_schematron.py "$XSLT" $(find out -name '*.peppol.xml')
+          # only .sch sources are published: compile them with the ISO Schematron skeleton
+          mkdir -p sch/skeleton
+          for f in iso_dsdl_include.xsl iso_abstract_expand.xsl iso_svrl_for_xslt2.xsl; do
+            curl -fsSL -o "sch/skeleton/$f" "https://raw.githubusercontent.com/Schematron/schematron/master/trunk/schematron/code/$f"
+          done
+          SCH=$(find sch/peppol/x -ipath '*rules/sch/PEPPOL-EN16931-UBL.sch' | head -1); echo "Using $SCH"; test -n "$SCH"
+          python scripts/compile_schematron.py "$SCH" sch/skeleton sch/PEPPOL-EN16931-UBL.xslt
+          python scripts/check_schematron.py sch/PEPPOL-EN16931-UBL.xslt $(find out -name '*.peppol.xml')
