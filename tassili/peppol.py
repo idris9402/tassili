@@ -368,6 +368,19 @@ class PeppolSmpClient:
         self.base_url = base_url
         self.timeout = timeout
 
+    def fetch_as4_endpoint(
+        self,
+        participant: PeppolParticipant,
+        document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE,
+        process_id: str = PEPPOL_BILLING_PROCESS,
+        sml_domain: str | None = None,
+    ) -> PeppolEndpoint:
+        endpoints = self.fetch_service_metadata(participant, document_type_id, process_id, sml_domain)
+        for endpoint in endpoints:
+            if endpoint.transport_profile == PEPPOL_AS4_TRANSPORT_PROFILE and endpoint.certificate and endpoint_is_active(endpoint):
+                return endpoint
+        raise PeppolSmpLookupError("No active AS4 endpoint with certificate found")
+
     def fetch_service_metadata(
         self,
         participant: PeppolParticipant,
