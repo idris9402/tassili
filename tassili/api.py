@@ -12,7 +12,7 @@ import base64
 import hashlib
 import hmac
 import os
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 try:
     from fastapi import Depends, FastAPI, HTTPException, Request
@@ -34,7 +34,7 @@ api_key_header = APIKeyHeader(
 )
 
 
-def _api_key_valid(candidate: str | None) -> bool:
+def _api_key_valid(candidate: Optional[str]) -> bool:
     if not API_KEY or not candidate:
         return False
     return hmac.compare_digest(
@@ -43,7 +43,7 @@ def _api_key_valid(candidate: str | None) -> bool:
     )
 
 
-def require_api_key(candidate: str | None = Depends(api_key_header)) -> str:
+def require_api_key(candidate: Optional[str] = Depends(api_key_header)) -> str:
     if not API_KEY:
         raise HTTPException(
             status_code=503,
@@ -215,6 +215,66 @@ def create_invoice(request: Request, payload: Dict[str, Any], _: str = Depends(r
 @app.get("/v1/invoices")
 def list_invoices(request: Request, _: str = Depends(require_api_key)):
     return store.list_invoices(organization_id_header(request))
+
+
+@app.get("/v1/invoices/{invoice_id}")
+def get_invoice(request: Request, invoice_id: str, _: str = Depends(require_api_key)):
+    item = store.get_invoice(organization_id_header(request), invoice_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    return item
+
+
+@app.put("/v1/invoices/{invoice_id}")
+def update_invoice(
+    request: Request,
+    invoice_id: str,
+    payload: Dict[str, Any],
+    _: str = Depends(require_api_key),
+) -> Dict[str, Any]:
+    organization_id = organization_id_header(request)
+    try:
+        invoice = Invoice.from_dict(payload)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    report = validate(invoice)
+    status = "validated" if report["ok"] else "draft"
+    try:
+        saved = store.update_invoice(organization_id, invoice_id, payload, status, "api-key")
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if saved is None:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    return {**saved, "validation": report}
+
+
+@app.post("/v1/invoices/{invoice_id}/render")
+def render_saved_invoice(
+    request: Request,
+    invoice_id: str,
+    _: str = Depends(require_api_key),
+) -> Dict[str, Any]:
+    item = store.get_invoice(organization_id_header(request), invoice_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    try:
+        invoice = Invoice.from_dict(item["data"])
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    report = validate(invoice)
+    if not report["ok"]:
+        raise HTTPException(status_code=422, detail=report)
+    out: Dict[str, Any] = {
+        "invoice_number": invoice.number,
+        "cii_xml_base64": base64.b64encode(to_cii(invoice)).decode("ascii"),
+        "ubl_xml_base64": base64.b64encode(to_ubl(invoice)).decode("ascii"),
+    }
+    try:
+        out["facturx_pdf_base64"] = base64.b64encode(make_facturx(invoice)).decode("ascii")
+    except ImportError:
+        out["facturx_pdf_base64"] = None
+        out["facturx_pdf_error"] = "Install the PDF extra: pip install 'tassili[pdf]'"
+    return out
 
 
 @app.get("/", include_in_schema=False)
