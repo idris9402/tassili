@@ -1,5 +1,6 @@
-"""tassili check | convert | batch | extract | validate-xml."""
+"""tassili check | convert | batch | extract | validate."""
 import argparse
+import json
 import os
 import sys
 
@@ -58,7 +59,23 @@ def _validate_xml(args):
         cen_xslt=args.cen_xslt,
         peppol_xslt=args.peppol_xslt,
     )
-    print(report.text())
+    if args.json:
+        print(json.dumps({
+            "valid": report.valid,
+            "complete": report.complete,
+            "stages": report.stages,
+            "findings": [
+                {
+                    "rule_id": f.rule_id,
+                    "severity": f.severity,
+                    "message": f.message,
+                    "location": f.location,
+                }
+                for f in report.findings
+            ],
+        }, ensure_ascii=False, indent=2))
+    else:
+        print(report.text())
     return 0 if report.valid else 1
 
 
@@ -84,17 +101,18 @@ def main(argv=None):
     x = sub.add_parser("extract", help="extraire le XML embarqué d'un PDF Factur-X")
     x.add_argument("file")
 
-    z = sub.add_parser("validate-xml", help="valider un UBL XML avec des artefacts officiels")
+    z = sub.add_parser("validate", aliases=["validate-xml"], help="valider un UBL XML avec les artefacts officiels")
     z.add_argument("file")
     z.add_argument("--xsd", help="UBL Invoice/UBL CreditNote XSD")
     z.add_argument("--cen-xslt", help="EN 16931 precompiled Schematron XSLT")
     z.add_argument("--peppol-xslt", help="Peppol BIS Schematron XSLT")
+    z.add_argument("--json", action="store_true", help="produire un rapport JSON")
 
     a = p.parse_args(argv)
 
     if a.cmd == "extract":
         return _extract(a.file)
-    if a.cmd == "validate-xml":
+    if a.cmd in {"validate", "validate-xml"}:
         return _validate_xml(a)
 
     invoices = load_csv(a.file, a.seller) if a.cmd == "batch" else [Invoice.from_json(a.file)]
