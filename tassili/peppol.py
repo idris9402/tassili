@@ -687,3 +687,96 @@ def build_as4_tls_context(cafile: str | None = None):
     context.check_hostname = True
     context.verify_mode = ssl.CERT_REQUIRED
     return context
+
+
+@dataclass(frozen=True)
+class As4EncryptedPayload:
+    soap_envelope: bytes
+    attachment: bytes
+    content_id: str
+
+
+def encrypt_as4_attachment(
+    signed_soap_envelope: bytes,
+    attachment: bytes,
+    recipient_certificate_pem: str | bytes,
+    content_id: str = "cid:tassili-payload",
+) -> As4EncryptedPayload:
+    """Encrypt an AS4 MIME payload with the recipient AP X.509 certificate.
+
+    AES-256-GCM protects the payload and RSA-OAEP-SHA256 wraps the random
+    content-encryption key. The SOAP security header receives the corresponding
+    XML Encryption metadata and recipient BinarySecurityToken.
+    """
+    validate_peppol_certificate(recipient_certificate_pem)
+    raw_cert = recipient_certificate_pem.encode("ascii") if isinstance(recipient_certificate_pem, str) else recipient_certificate_pem
+    try:
+        from lxml import etree
+        from cryptography import x509
+        from cryptography.hazmat.primitives.asymmetric import padding
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives import hashes, serialization
+    except ImportError as exc:
+        raise RuntimeError("AS4 encryption requires the 'peppol' optional dependencies") from exc
+
+    WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+    XENC = "http://www.w3.org/2001/04/xmlenc#"
+    XENC11 = "http://www.w3.org/2009/xmlenc11#"
+    WSU = WSU_NAMESPACE
+    X509_VALUE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3"
+    BST_ENCODING = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary"
+
+    key = AESGCM.generate_key(bit_length=256)
+    nonce = __import__("os").urandom(12)
+    ciphertext = AESGCM(key).encrypt(nonce, attachment, None)
+    encrypted_key = x509.load_pem_x509_certificate(raw_cert).public_key().encrypt(
+        key,
+        padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+    )
+
+    root = etree.fromstring(signed_soap_envelope)
+    header = root.find("{%s}Header" % SOAP_NAMESPACE)
+    if header is None:
+        raise ValueError("AS4 SOAP envelope must contain a Header")
+    security = header.find("{%s}Security" % WSSE)
+    if security is None:
+        raise ValueError("AS4 SOAP envelope must contain a wsse:Security header")
+
+    cert = x509.load_pem_x509_certificate(raw_cert)
+    bst_id = "X509-ENC-" + uuid.uuid4().hex
+    bst = etree.SubElement(security, "{%s}BinarySecurityToken" % WSSE)
+    bst.set("{%s}Id" % WSU, bst_id)
+    bst.set("EncodingType", BST_ENCODING)
+    bst.set("ValueType", X509_VALUE)
+    bst.text = base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode("ascii")
+
+    encrypted_data_id = "ED-" + uuid.uuid4().hex
+    encrypted_key_id = "EK-" + uuid.uuid4().hex
+    encrypted_data = etree.SubElement(security, "{%s}EncryptedData" % XENC)
+    encrypted_data.set("{%s}Id" % WSU, encrypted_data_id)
+    encrypted_data.set("Type", "http://www.w3.org/2001/04/xmlenc#Content")
+    method = etree.SubElement(encrypted_data, "{%s}EncryptionMethod" % XENC, Algorithm=XENC11 + "#aes256-gcm")
+    cipher_ref = etree.SubElement(encrypted_data, "{%s}CipherReference" % XENC, URI=content_id)
+    transforms = etree.SubElement(cipher_ref, "{%s}Transforms" % XENC)
+    etree.SubElement(transforms, "{%s}Transform" % XENC, Algorithm="http://www.w3.org/2009/xmlenc11#Content-Only")
+    etree.SubElement(encrypted_data, "{%s}CipherData" % XENC)
+
+    encrypted_key_node = etree.SubElement(security, "{%s}EncryptedKey" % XENC)
+    encrypted_key_node.set("{%s}Id" % WSU, encrypted_key_id)
+    etree.SubElement(encrypted_key_node, "{%s}EncryptionMethod" % XENC, Algorithm=XENC11 + "#rsa-oaep")
+    key_info = etree.SubElement(encrypted_key_node, "{http://www.w3.org/2000/09/xmldsig#}KeyInfo")
+    token_ref = etree.SubElement(key_info, "{%s}SecurityTokenReference" % WSSE)
+    etree.SubElement(token_ref, "{%s}Reference" % WSSE, URI="#" + bst_id, ValueType=X509_VALUE)
+    reference_list = etree.SubElement(encrypted_key_node, "{%s}ReferenceList" % XENC)
+    etree.SubElement(reference_list, "{%s}DataReference" % XENC, URI="#" + encrypted_data_id)
+    cipher_data = etree.SubElement(encrypted_key_node, "{%s}CipherData" % XENC)
+    etree.SubElement(cipher_data, "{%s}CipherValue" % XENC).text = base64.b64encode(encrypted_key).decode("ascii")
+    etree.SubElement(encrypted_data, "{%s}CipherData" % XENC).find("{%s}CipherValue" % XENC)
+    encrypted_data.find("{%s}CipherData" % XENC).append(
+        etree.Element("{%s}CipherValue" % XENC)
+    ).text = base64.b64encode(ciphertext).decode("ascii")
+    return As4EncryptedPayload(
+        soap_envelope=etree.tostring(root, encoding="utf-8", xml_declaration=True),
+        attachment=ciphertext,
+        content_id=content_id,
+    )
