@@ -99,6 +99,22 @@ button.secondary{background:#e9eef5;color:#172033}.actions{display:flex;gap:8px;
 </section>
 
 <section class="card" style="margin-top:16px">
+<h2>Document archive</h2>
+<p class="muted">Store the generated PDF/XML documents with their SHA-256 fingerprint and invoice link.</p>
+<div class="row">
+<div class="field"><label>Invoice ID (optional)</label><input id="archive_invoice_id"></div>
+<div class="field"><label>Document type</label><select id="archive_type"><option value="invoice">Invoice</option><option value="credit-note">Credit note</option><option value="factur-x">Factur-X PDF</option><option value="ubl">UBL XML</option><option value="cii">CII XML</option><option value="other">Other</option></select></div>
+</div>
+<div class="field"><label>File</label><input id="archive_file" type="file"></div>
+<div class="actions"><button onclick="archiveFile()">Archive document</button><button class="secondary" onclick="loadArchive()">Refresh archive</button></div>
+<div id="archiveList" class="muted">Load a workspace to see archived documents.</div>
+</section>
+
+<section class="card" style="margin-top:16px">
+<h2>Audit trail</h2><div id="auditList" class="muted">Load a workspace to see recent activity.</div>
+</section>
+
+<section class="card" style="margin-top:16px">
 <h2>Recent invoices</h2><div id="invoiceList" class="muted">Load a workspace to see invoices.</div>
 </section>
 </main>
@@ -141,7 +157,7 @@ async function load(){
   if(results.some(r=>!r.ok)) throw new Error('Workspace API request failed');
   const [inv,cus,prod]=await Promise.all(results.map(r=>r.json()));
   document.getElementById('invoices').textContent=inv.length;document.getElementById('customers').textContent=cus.length;document.getElementById('products').textContent=prod.length;
-  renderList(inv);setStatus('Workspace loaded.');
+  renderList(inv);await loadArchive();await loadAudit();setStatus('Workspace loaded.');
  }catch(e){setStatus(e.message)}
 }
 function renderList(items){
@@ -163,6 +179,49 @@ async function openInvoice(id){
  document.getElementById('buyer_reference').value=d.buyer_reference||'';document.getElementById('order_reference').value=d.order_reference||'';
  setStatus('Invoice '+d.number+' loaded.');
 }
+
+
+async function archiveFile(){
+ if(!validAuth()){setStatus('Connect the workspace first.');return}
+ const file=document.getElementById('archive_file').files[0];
+ if(!file){setStatus('Choose a file first.');return}
+ if(file.size>1024*1024){setStatus('File exceeds the 1 MB archive limit.');return}
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ const body={filename:file.name,mime_type:file.type||'application/octet-stream',document_type:document.getElementById('archive_type').value,invoice_id:document.getElementById('archive_invoice_id').value.trim()||null,content_base64:btoa(binary)};
+ const r=await fetch('/v1/documents',{method:'POST',headers:headers(),body:JSON.stringify(body)}),d=await r.json();
+ if(!r.ok){setStatus(d.detail||'Archive failed');return}
+ document.getElementById('archive_file').value='';setStatus('Archived '+d.filename+'.');await loadArchive();await loadAudit();
+}
+async function loadArchive(){
+ if(!validAuth())return;
+ const r=await fetch('/v1/documents',{headers:headers()});if(!r.ok)return;
+ const items=await r.json(),el=document.getElementById('archiveList');el.textContent='';
+ if(!items.length){el.textContent='No archived documents yet.';return}
+ items.forEach(x=>{
+  const row=document.createElement('div');row.className='line';
+  const label=document.createElement('span');label.textContent=x.filename+' · '+x.document_type+' · '+x.size_bytes+' bytes · '+x.sha256.slice(0,12)+'… ';
+  const btn=document.createElement('button');btn.className='secondary';btn.textContent='Download';
+  btn.addEventListener('click',()=>downloadArchived(x.id,x.filename,x.mime_type));
+  row.append(label,btn);el.appendChild(row);
+ });
+}
+async function downloadArchived(id,name,type){
+ const r=await fetch('/v1/documents/'+id,{headers:headers()});if(!r.ok)return;
+ const d=await r.json(),a=document.createElement('a');a.href='data:'+d.mime_type+';base64,'+d.content_base64;a.download=d.filename;a.click();
+}
+async function loadAudit(){
+ if(!validAuth())return;
+ const r=await fetch('/v1/audit-log?limit=25',{headers:headers()});if(!r.ok)return;
+ const items=await r.json(),el=document.getElementById('auditList');el.textContent='';
+ if(!items.length){el.textContent='No audit events yet.';return}
+ items.forEach(x=>{
+  const row=document.createElement('div');row.className='line';
+  row.textContent=x.created_at+' · '+x.actor+' · '+x.action+' · '+x.entity_type+(x.entity_id?' · '+x.entity_id:'');
+  el.appendChild(row);
+ });
+}
+
 async function saveCustomer(){
  if(!validAuth()){setStatus('Connect the workspace first.');return}
  const body={name:document.getElementById('customer_name').value.trim(),vat_id:document.getElementById('customer_vat').value.trim()||null};
