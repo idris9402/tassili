@@ -53,3 +53,19 @@ def test_store_password_bootstrap(tmp_path):
     assert store.authenticate_user("legacy@example.test", "correct horse battery") is None
     assert store.set_user_password(org["id"], "legacy@example.test", "correct horse battery")
     assert store.authenticate_user("legacy@example.test", "correct horse battery") is not None
+
+
+def test_store_document_archive_and_audit(tmp_path):
+    store = Store(str(tmp_path / "archive.db"))
+    org = store.create_organization("Archive Demo", "fr", "owner@example.test", "correct horse battery")
+    doc = store.create_document(
+        org["id"], "invoice.pdf", "application/pdf", "invoice", b"PDF-DATA", "owner@example.test"
+    )
+    assert doc["size_bytes"] == 8
+    assert len(doc["sha256"]) == 64
+    listed = store.list_documents(org["id"])
+    assert listed[0]["filename"] == "invoice.pdf"
+    stored = store.get_document(org["id"], doc["id"])
+    assert stored["content"] == b"PDF-DATA"
+    audit = store.list_audit_log(org["id"])
+    assert any(item["action"] == "archive" and item["entity_type"] == "document" for item in audit)
