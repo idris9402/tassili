@@ -89,6 +89,52 @@ class DryRunPeppolTransport:
         )
 
 
+
+class PeppolSmpLookupError(RuntimeError):
+    pass
+
+
+def participant_dns_name(participant: PeppolParticipant, sml_domain: str) -> str:
+    domain = sml_domain.strip().rstrip(".")
+    if not domain:
+        raise ValueError("sml_domain is required")
+    return f"{participant.dns_hash()}.{participant.scheme.lower()}.{domain}"
+
+
+def lookup_smp_base_url(participant: PeppolParticipant, sml_domain: str,
+                        timeout: float = 10.0) -> str:
+    """Resolve an SMP base URL through the Peppol SML U-NAPTR record."""
+    try:
+        import dns.resolver
+    except ImportError as exc:
+        raise PeppolSmpLookupError(
+            "SMP discovery requires the optional 'dnspython' dependency"
+        ) from exc
+    qname = participant_dns_name(participant, sml_domain)
+    try:
+        answers = dns.resolver.resolve(qname, "NAPTR", lifetime=timeout)
+    except Exception as exc:
+        raise PeppolSmpLookupError(f"SML NAPTR lookup failed for {qname}") from exc
+    for answer in sorted(answers, key=lambda item: (int(item.order), int(item.preference))):
+        service = str(answer.service).strip('"')
+        replacement = str(answer.replacement).strip('"').rstrip(".")
+        flags = str(answer.flags).strip('"')
+        regexp = str(answer.regexp).strip('"')
+        if "Meta:SMP" not in service or flags.upper() != "U":
+            continue
+        if regexp.startswith("!^.*$!"):
+            base = regexp[5:-1] if regexp.endswith("!") else regexp[5:]
+            return base
+        if replacement:
+            return f"https://{replacement}"
+    raise PeppolSmpLookupError(f"No usable SMP NAPTR record for {qname}")
+
+
+def build_smp_service_url(base_url: str, participant: PeppolParticipant,
+                          document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE) -> str:
+    return f"{base_url.rstrip('/')}/{participant.identifier}/services/{document_type_id}"
+
+
 class HttpPeppolTransport:
     """Generic adapter for an external Access Point HTTP gateway.
 
