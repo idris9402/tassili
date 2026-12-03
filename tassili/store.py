@@ -23,6 +23,12 @@ class Store:
         self.path = path or os.getenv("TASSILI_DB_PATH", "tassili.db")
         self._init()
 
+    def ping(self) -> bool:
+        """Return True when the configured database can be opened."""
+        with self._connect() as db:
+            db.execute("SELECT 1").fetchone()
+        return True
+
     def _connect(self):
         conn = sqlite3.connect(self.path)
         conn.row_factory = sqlite3.Row
