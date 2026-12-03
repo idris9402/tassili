@@ -29,3 +29,27 @@ def test_store_organization_and_invoice(tmp_path):
     saved = store.create_invoice(org["id"], invoice, "validated", "test")
     assert saved["number"] == "INV-1"
     assert store.list_invoices(org["id"])[0]["status"] == "validated"
+
+
+def test_store_user_auth_and_session(tmp_path):
+    store = Store(str(tmp_path / "auth.db"))
+    org = store.create_organization("Secure Demo", "fr", "owner@example.test", "correct horse battery")
+    user = store.authenticate_user("owner@example.test", "correct horse battery")
+    assert user is not None
+    assert user["organization_id"] == org["id"]
+
+    token = store.create_session(user["id"])
+    session_user = store.get_session_user(token)
+    assert session_user is not None
+    assert session_user["email"] == "owner@example.test"
+
+    store.revoke_session(token)
+    assert store.get_session_user(token) is None
+
+
+def test_store_password_bootstrap(tmp_path):
+    store = Store(str(tmp_path / "bootstrap.db"))
+    org = store.create_organization("Legacy Demo", "fr", "legacy@example.test")
+    assert store.authenticate_user("legacy@example.test", "correct horse battery") is None
+    assert store.set_user_password(org["id"], "legacy@example.test", "correct horse battery")
+    assert store.authenticate_user("legacy@example.test", "correct horse battery") is not None
