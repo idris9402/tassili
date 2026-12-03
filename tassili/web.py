@@ -145,9 +145,15 @@ async function load(){
  }catch(e){setStatus(e.message)}
 }
 function renderList(items){
- const el=document.getElementById('invoiceList');
+ const el=document.getElementById('invoiceList'); el.textContent='';
  if(!items.length){el.textContent='No invoices yet.';return}
- el.innerHTML=items.map(x=>'<div class="line"><b>'+x.number+'</b> · '+x.status+' · '+x.profile+' <button class="secondary" onclick="openInvoice(\''+x.id+'\')">Open</button></div>').join('');
+ items.forEach(x=>{
+  const row=document.createElement('div'); row.className='line';
+  const label=document.createElement('span'); label.textContent=x.number+' · '+x.status+' · '+x.profile+' ';
+  const btn=document.createElement('button'); btn.className='secondary'; btn.textContent='Open';
+  btn.addEventListener('click',()=>openInvoice(x.id));
+  row.append(label,btn); el.appendChild(row);
+ });
 }
 async function openInvoice(id){
  const r=await fetch('/v1/invoices/'+id,{headers:headers()});if(!r.ok){setStatus('Invoice not found');return}
