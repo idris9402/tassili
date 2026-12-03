@@ -8,6 +8,7 @@ from .validation import (
 )
 from .standards import EN16931_VERSION, PEPPOL_BIS_BILLING_VERSION, PEPPOL_RELEASE, FACTURX_PROFILES
 from .facturx import FacturXInspection, inspect_facturx, validate_facturx
+from .peppol import DeliveryResult, DryRunPeppolTransport, HttpPeppolTransport
 
 __all__ = [
     "Invoice", "Party", "Line", "validate", "to_cii", "to_ubl",
@@ -16,5 +17,6 @@ __all__ = [
     "validate_ubl", "validate_cii", "validate_xml",
     "EN16931_VERSION", "PEPPOL_BIS_BILLING_VERSION", "PEPPOL_RELEASE", "FACTURX_PROFILES",
     "FacturXInspection", "inspect_facturx", "validate_facturx",
+    "DeliveryResult", "DryRunPeppolTransport", "HttpPeppolTransport",
 ]
 __version__ = "0.1.0"
