@@ -24,7 +24,9 @@ Les artefacts officiels sont récupérés séparément par la CI ; ils ne sont p
 - PDF Factur-X avec XML embarqué
 - Import CSV par lots
 - Import Excel par lots
-- API HTTP optionnelle pour le futur Cloud
+- API HTTP Cloud MVP
+- Authentification utilisateur par sessions Bearer et rôles d'organisation
+- Backend SQLite pour développement et PostgreSQL pour déploiement Cloud
 - Tests automatisés et workflow de conformance
 
 ## Installation
@@ -60,6 +62,10 @@ Le résultat est INVALID si une étape obligatoire n'a pas été exécutée. Cel
 Endpoints Cloud MVP :
 - GET /health
 - GET / — browser dashboard
+- POST /v1/auth/login
+- POST /v1/auth/logout
+- GET /v1/auth/me
+- POST /v1/auth/bootstrap-password
 - POST /v1/organizations
 - POST /v1/organizations/users
 - GET/POST /v1/customers
@@ -68,8 +74,14 @@ Endpoints Cloud MVP :
 - POST /v1/invoices/validate
 - POST /v1/invoices/render
 
-The API requires `TASSILI_API_KEY`. Organization-scoped endpoints also require `X-Organization-ID`.
-The local MVP persists data in SQLite via `TASSILI_DB_PATH` (default: `tassili.db`).
+The API supports two authentication modes:
+- server-to-server `X-API-Key` via `TASSILI_API_KEY`;
+- user login via `POST /v1/auth/login`, returning a short-lived Bearer session token.
+
+Organization-scoped endpoints require `X-Organization-ID`. Session users can only access their own organization; owner/admin roles are required to create users.
+New organizations require an owner email and password. Existing SQLite users created before real login can be migrated with the API-key protected `POST /v1/auth/bootstrap-password`.
+
+SQLite is the zero-configuration development backend via `TASSILI_DB_PATH` (default: `tassili.db`). For PostgreSQL, install `tassili[postgres]` and set `TASSILI_DATABASE_URL` to a PostgreSQL connection URL. The PostgreSQL extra is pinned below 3.3 so the project remains compatible with Python 3.9; current Psycopg 3.3 releases no longer support Python 3.9.
 
 L'API génère CII et UBL, mais ne prétend pas être un Access Point Peppol ni une plateforme agréée française.
 
@@ -116,11 +128,12 @@ La génération PDF est distincte de la validation de conformité. Un PDF produi
 - [ ] Validation Factur-X complète : PDF/A-3 + XML + profil + tests externes
 - [ ] Couche France complète et règles pays détaillées
 - [x] Authentification API par clé
+- [x] Authentification utilisateur par sessions Bearer
 - [x] Organisations et rôles
 - [x] Persistance SQLite + audit log MVP
 - [x] Interface web Tassili Cloud MVP
 - [x] Gestion clients / produits / factures MVP
-- [ ] PostgreSQL / stockage documentaire / archivage
+- [x] PostgreSQL backend / stockage documentaire / archivage remains separate
 - [ ] Réception et archivage
 - [ ] Intégration avec un opérateur de transmission autorisé
 - [ ] Tests de conformité externes avant toute revendication de certification
