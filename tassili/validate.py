@@ -1,7 +1,7 @@
 """Business-rule checks for European e-invoicing, with a French profile."""
 import re
 from decimal import Decimal
-from typing import List
+from typing import List, Optional
 
 from .model import Invoice, Party
 
@@ -59,7 +59,7 @@ def _party(p: Party, role: str, errors: List[str], warnings: List[str], vat_requ
             errors.append(f"{role} : schemeID EndpointID obligatoire pour Peppol")
 
 
-def validate(inv: Invoice, profile: str | None = None) -> dict:
+def validate(inv: Invoice, profile: Optional[str] = None) -> dict:
     profile = profile or inv.profile or "eu"
     if profile not in {"eu", "fr", "peppol"}:
         raise ValueError("profile must be 'eu', 'fr', or 'peppol'")
