@@ -137,9 +137,11 @@ def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | N
         ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Type").text = ident
         ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Identifier").text = value
         ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = scheme
-    payload = ET.SubElement(root, "Payload")
-    payload.set("encoding", "base64")
-    payload.text = base64.b64encode(document).decode("ascii")
+    try:
+        payload = ET.fromstring(document)
+    except ET.ParseError as exc:
+        raise ValueError("document must be well-formed XML") from exc
+    root.append(payload)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 class PeppolSmpLookupError(RuntimeError):
