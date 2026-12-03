@@ -6,7 +6,7 @@ from .ubl import to_ubl
 from .validation import (
     Finding, ValidationReport, validate_file, validate_ubl, validate_cii, validate_xml,
 )
-from .standards import EN16931_VERSION, PEPPOL_BIS_BILLING_VERSION, PEPPOL_RELEASE
+from .standards import EN16931_VERSION, PEPPOL_BIS_BILLING_VERSION, PEPPOL_RELEASE, FACTURX_PROFILES
 from .facturx import FacturXInspection, inspect_facturx, validate_facturx
 
 __all__ = [
@@ -14,7 +14,7 @@ __all__ = [
     "siren_ok", "siret_ok", "gln_ok", "fr_vat_ok", "fr_vat_from_siren",
     "Finding", "ValidationReport", "validate_file",
     "validate_ubl", "validate_cii", "validate_xml",
-    "EN16931_VERSION", "PEPPOL_BIS_BILLING_VERSION", "PEPPOL_RELEASE",
+    "EN16931_VERSION", "PEPPOL_BIS_BILLING_VERSION", "PEPPOL_RELEASE", "FACTURX_PROFILES",
     "FacturXInspection", "inspect_facturx", "validate_facturx",
 ]
 __version__ = "0.1.0"
