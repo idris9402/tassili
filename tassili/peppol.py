@@ -22,6 +22,8 @@ PEPPOL_BILLING_DOCUMENT_TYPE = "urn:oasis:names:specification:ubl:schema:xsd:Inv
 PEPPOL_BILLING_PROCESS = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 PEPPOL_BILLING_CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0"
 PEPPOL_AS4_TRANSPORT_PROFILE = "peppol-transport-as4-v2_0"
+SBDH_NAMESPACE = "http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader"
+PEPPOL_SBDH_VERSION = "2.0.2"
 
 @dataclass(frozen=True)
 class PeppolParticipant:
@@ -106,6 +108,39 @@ class DryRunPeppolTransport:
         )
 
 
+
+def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | None = None) -> bytes:
+    """Wrap a UBL payload in the Peppol Business Message Envelope (SBDH)."""
+    import xml.etree.ElementTree as ET
+    if not document:
+        raise ValueError("document is required")
+    identifier = instance_identifier or str(uuid.uuid4())
+    ET.register_namespace("", SBDH_NAMESPACE)
+    root = ET.Element(f"{{{SBDH_NAMESPACE}}}StandardBusinessDocument")
+    header = ET.SubElement(root, f"{{{SBDH_NAMESPACE}}}StandardBusinessDocumentHeader")
+    ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}HeaderVersion").text = PEPPOL_SBDH_VERSION
+    sender = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}Sender")
+    ET.SubElement(sender, f"{{{SBDH_NAMESPACE}}}Identifier", scheme=route.sender.scheme).text = route.sender.value
+    receiver = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}Receiver")
+    ET.SubElement(receiver, f"{{{SBDH_NAMESPACE}}}Identifier", scheme=route.receiver.scheme).text = route.receiver.value
+    doc_id = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}DocumentIdentification")
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Standard").text = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}TypeVersion").text = "2.1"
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = identifier
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Type").text = "Invoice"
+    scope = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}BusinessScope")
+    for ident, value, scheme in (
+        ("DOCUMENTID", route.document_type_id, "busdox-docid-qns"),
+        ("PROCESSID", route.process_id, "cenbii-procid-ubl"),
+    ):
+        sc = ET.SubElement(scope, f"{{{SBDH_NAMESPACE}}}Scope")
+        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Type").text = ident
+        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Identifier").text = value
+        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = scheme
+    payload = ET.SubElement(root, "Payload")
+    payload.set("encoding", "base64")
+    payload.text = base64.b64encode(document).decode("ascii")
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 class PeppolSmpLookupError(RuntimeError):
     pass
