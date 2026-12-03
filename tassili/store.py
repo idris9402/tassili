@@ -389,6 +389,40 @@ class Store:
             })
         return {"id": invoice_id, "number": invoice["number"], "status": status, "created_at": now}
 
+    INVOICE_STATUSES = {"draft", "validated", "rendered", "archived", "sent"}
+
+    def transition_invoice(self, organization_id: str, invoice_id: str, target: str, actor: str):
+        target = target.strip().lower()
+        if target not in self.INVOICE_STATUSES:
+            raise ValueError("invalid invoice status")
+        allowed = {
+            "draft": {"validated"},
+            "validated": {"draft", "rendered"},
+            "rendered": {"archived"},
+            "archived": {"sent"},
+            "sent": set(),
+        }
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT number, status FROM invoices WHERE organization_id = ? AND id = ?",
+                (organization_id, invoice_id),
+            ).fetchone()
+            if row is None:
+                return None
+            current = row["status"]
+            if target == current:
+                return {"id": invoice_id, "number": row["number"], "status": current}
+            if target not in allowed.get(current, set()):
+                raise ValueError(f"invalid status transition: {current} -> {target}")
+            db.execute(
+                "UPDATE invoices SET status = ? WHERE organization_id = ? AND id = ?",
+                (target, organization_id, invoice_id),
+            )
+            self._audit(db, organization_id, actor, "status_change", "invoice", invoice_id, {
+                "number": row["number"], "from": current, "to": target,
+            })
+        return {"id": invoice_id, "number": row["number"], "status": target}
+
     def list_invoices(self, organization_id: str):
         with self._connect() as db:
             rows = db.execute(
