@@ -423,17 +423,39 @@ def render_saved_invoice(
     report = validate(invoice)
     if not report["ok"]:
         raise HTTPException(status_code=422, detail=report)
+    cii_xml = to_cii(invoice)
+    ubl_xml = to_ubl(invoice)
     out: Dict[str, Any] = {
         "invoice_number": invoice.number,
-        "cii_xml_base64": base64.b64encode(to_cii(invoice)).decode("ascii"),
-        "ubl_xml_base64": base64.b64encode(to_ubl(invoice)).decode("ascii"),
+        "cii_xml_base64": base64.b64encode(cii_xml).decode("ascii"),
+        "ubl_xml_base64": base64.b64encode(ubl_xml).decode("ascii"),
     }
+    actor = identity.get("email", "user")
+    archived = []
+    archived.append(store.create_document(
+        identity["_organization_id"], f"{invoice.number}-cii.xml", "application/xml",
+        "cii", cii_xml, actor, invoice_id
+    ))
+    archived.append(store.create_document(
+        identity["_organization_id"], f"{invoice.number}.xml", "application/xml",
+        "ubl", ubl_xml, actor, invoice_id
+    ))
     try:
         from .pdf import make_facturx
-        out["facturx_pdf_base64"] = base64.b64encode(make_facturx(invoice)).decode("ascii")
+        facturx_pdf = make_facturx(invoice)
+        out["facturx_pdf_base64"] = base64.b64encode(facturx_pdf).decode("ascii")
+        archived.append(store.create_document(
+            identity["_organization_id"], f"{invoice.number}-facturx.pdf", "application/pdf",
+            "factur-x", facturx_pdf, actor, invoice_id
+        ))
     except ImportError:
         out["facturx_pdf_base64"] = None
         out["facturx_pdf_error"] = "Install the PDF extra: pip install 'tassili[pdf]'"
+    out["archived_documents"] = [
+        {"id": d["id"], "filename": d["filename"], "document_type": d["document_type"],
+         "sha256": d["sha256"], "size_bytes": d["size_bytes"]}
+        for d in archived
+    ]
     return out
 
 
