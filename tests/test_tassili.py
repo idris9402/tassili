@@ -70,3 +70,12 @@ def test_csv_batch():
     assert [i.number for i in invs] == ["F-2026-0100", "F-2026-0101"]
     assert invs[0].total_net == Decimal("490.00")
     assert all(validate(i)["ok"] for i in invs)
+
+
+
+def test_french_siret_validation():
+    from tassili import siren_ok, siret_ok
+
+    assert siren_ok("123456782")
+    assert siret_ok("12345678200002")
+    assert not siret_ok("12345678200003")
