@@ -295,6 +295,9 @@ class PeppolEndpoint:
     certificate: str
     process_id: str
     document_type_id: str
+    require_business_level_signature: bool = False
+    service_activation_date: str | None = None
+    service_expiration_date: str | None = None
 
 
 def parse_smp_service_metadata(
@@ -336,6 +339,24 @@ def parse_smp_service_metadata(
     if not endpoints:
         raise PeppolSmpLookupError("No matching SMP endpoint found")
     return endpoints
+
+
+def endpoint_is_active(endpoint: PeppolEndpoint, now: datetime | None = None) -> bool:
+    now = now or datetime.now(timezone.utc)
+    for value, is_start in ((endpoint.service_activation_date, True), (endpoint.service_expiration_date, False)):
+        if not value:
+            continue
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return False
+        if is_start and now < dt:
+            return False
+        if not is_start and now >= dt:
+            return False
+    return True
 
 
 class PeppolSmpClient:
