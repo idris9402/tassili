@@ -1,0 +1,105 @@
+"""Factur-X inspection and validation helpers.
+
+The validator checks the package-level invariants that Tassili can verify locally:
+embedded XML presence, Factur-X XMP metadata, CII well-formedness, and optional
+official CII validation artefacts. PDF/A-3 conformance itself remains an external
+validator responsibility (for example veraPDF).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+from .pdf import FACTURX_FILENAME, extract_xml
+from .validation import Finding, ValidationReport, validate_cii
+
+FACTURX_PROFILES = {"MINIMUM", "BASIC WL", "BASIC", "EN 16931", "EXTENDED"}
+
+
+@dataclass
+class FacturXInspection:
+    embedded_xml: bool
+    filename: Optional[str]
+    profile: Optional[str]
+    pdfa_part: Optional[str]
+    pdfa_conformance: Optional[str]
+
+
+def inspect_facturx(pdf_bytes: bytes) -> FacturXInspection:
+    """Inspect Factur-X attachment and the XMP metadata produced by Tassili."""
+    import pikepdf
+
+    pdf = pikepdf.open(__import__("io").BytesIO(pdf_bytes))
+    xml_present = FACTURX_FILENAME in pdf.attachments
+    filename = FACTURX_FILENAME if xml_present else None
+
+    xmp = b""
+    metadata = pdf.Root.get("/Metadata")
+    if metadata is not None:
+        try:
+            xmp = metadata.read_bytes()
+        except Exception:
+            xmp = b""
+
+    def tag(name: str) -> Optional[str]:
+        m = re.search(rb"<[^>]*" + name.encode() + rb">([^<]+)</", xmp)
+        return m.group(1).decode("utf-8", "replace").strip() if m else None
+
+    return FacturXInspection(
+        embedded_xml=xml_present,
+        filename=filename,
+        profile=tag("fx:ConformanceLevel"),
+        pdfa_part=tag("pdfaid:part"),
+        pdfa_conformance=tag("pdfaid:conformance"),
+    )
+
+
+def validate_facturx(
+    pdf_bytes: bytes,
+    *,
+    cii_xsd: Optional[str] = None,
+    cii_cen_xslt: Optional[str] = None,
+) -> ValidationReport:
+    """Validate a Factur-X package and, when supplied, its CII against official artefacts."""
+    findings: list[Finding] = []
+    inspection = inspect_facturx(pdf_bytes)
+
+    if not inspection.embedded_xml:
+        findings.append(Finding("FACTURX-XML-MISSING", "Embedded Factur-X XML is missing"))
+        return ValidationReport(False, findings, ["FACTURX-PACKAGE"], complete=False)
+
+    if inspection.filename != FACTURX_FILENAME:
+        findings.append(Finding("FACTURX-FILENAME", "Expected factur-x.xml attachment"))
+
+    if inspection.pdfa_part != "3" or inspection.pdfa_conformance != "B":
+        findings.append(Finding(
+            "PDFA-METADATA",
+            "Factur-X metadata does not declare PDF/A-3b",
+        ))
+
+    if inspection.profile not in FACTURX_PROFILES:
+        findings.append(Finding(
+            "FACTURX-PROFILE",
+            f"Unsupported or missing Factur-X profile: {inspection.profile!r}",
+        ))
+
+    xml = extract_xml(pdf_bytes)
+    if xml is None:
+        findings.append(Finding("FACTURX-XML-MISSING", "Unable to read embedded XML"))
+        return ValidationReport(False, findings, ["FACTURX-PACKAGE"], complete=False)
+
+    if not cii_xsd and not cii_cen_xslt:
+        findings.append(Finding(
+            "CII-VALIDATION-NOT-RUN",
+            "Official CII validation artefacts were not supplied",
+            "WARNING",
+        ))
+        valid = not any(f.severity == "ERROR" for f in findings)
+        return ValidationReport(valid, findings, ["FACTURX-PACKAGE", "CII-XML"], complete=False)
+
+    cii_report = validate_cii(xml, xsd=cii_xsd, cen_xslt=cii_cen_xslt)
+    findings.extend(cii_report.findings)
+    stages = ["FACTURX-PACKAGE", *cii_report.stages]
+    valid = not any(f.severity == "ERROR" for f in findings) and cii_report.valid
+    return ValidationReport(valid, findings, stages, complete=cii_report.complete)
