@@ -60,3 +60,22 @@ def test_ap_certificate_id_is_subject_common_name():
 
     cert, _ = _cert_pair()
     assert extract_ap_certificate_id(cert) == "test-ap"
+
+
+def test_sbdh_uses_peppol_identifier_policy():
+    from tassili.peppol import build_sbdh, make_participant, PeppolRoute
+    import xml.etree.ElementTree as ET
+
+    sender = make_participant("0088", "9876543210982")
+    receiver = make_participant("0088", "9876543210982")
+    route = PeppolRoute(sender=sender, receiver=receiver)
+    xml = ET.fromstring(build_sbdh(b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>', route, "urn:test:message"))
+    ns = {"s": "http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader"}
+    assert xml.findtext(".//s:Sender/s:Identifier", namespaces=ns) == "0088:9876543210982"
+    assert xml.find(".//s:Sender/s:Identifier", ns).attrib["Authority"] == "iso6523-actorid-upis"
+    scopes = xml.findall(".//s:BusinessScope/s:Scope", ns)
+    assert scopes[0].findtext("s:Type", namespaces=ns) == "DOCUMENTID"
+    assert scopes[0].findtext("s:Identifier", namespaces=ns) == "busdox-docid-qns"
+    assert scopes[0].findtext("s:InstanceIdentifier", namespaces=ns) == route.document_type_id
+    assert scopes[1].findtext("s:Identifier", namespaces=ns) == "cenbii-procid-ubl"
+    assert scopes[1].findtext("s:InstanceIdentifier", namespaces=ns) == route.process_id
