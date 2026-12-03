@@ -7,7 +7,6 @@ Validation order is XSD -> EN 16931 -> Peppol.
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
-import re
 import xml.etree.ElementTree as ET
 
 
@@ -28,6 +27,7 @@ class ValidationReport:
     valid: bool
     findings: List[Finding]
     stages: List[str]
+    complete: bool = True
 
     @property
     def errors(self) -> List[Finding]:
@@ -123,16 +123,15 @@ def validate_ubl(
 ) -> ValidationReport:
     """Validate a UBL document using supplied official validation artefacts.
 
-    Missing stages are reported as warnings rather than silently treated as
-    successful validation. This makes it safe to distinguish a local structural
-    check from full EN 16931/Peppol conformance.
+    A report is VALID only when all three stages have run and no fatal finding
+    exists. Missing artefacts cannot accidentally be reported as conformant.
     """
     findings: List[Finding] = []
     stages: List[str] = []
 
     root, parse_error = _parse_xml(xml)
     if parse_error:
-        return ValidationReport(False, [parse_error], ["XML"])
+        return ValidationReport(False, [parse_error], ["XML"], complete=False)
 
     root_name = _local_name(root.tag)
     if root_name not in {"Invoice", "CreditNote"}:
@@ -140,8 +139,11 @@ def validate_ubl(
             False,
             [Finding("UBL-ROOT", f"Unsupported UBL root: {root_name}")],
             ["XML"],
+            complete=False,
         )
     stages.append("XML")
+
+    complete = True
 
     if xsd:
         finding = _xsd_validate(xml, xsd)
@@ -150,6 +152,7 @@ def validate_ubl(
             findings.append(finding)
             return ValidationReport(False, findings, stages)
     else:
+        complete = False
         findings.append(Finding("UBL-XSD-NOT-RUN", "UBL XSD artefact not supplied", "WARNING"))
 
     if cen_xslt:
@@ -157,8 +160,9 @@ def validate_ubl(
         findings.extend(_svrl_findings(svrl))
         stages.append("EN16931")
         if any(f.severity == "ERROR" for f in findings):
-            return ValidationReport(False, findings, stages)
+            return ValidationReport(False, findings, stages, complete=complete)
     else:
+        complete = False
         findings.append(Finding("EN16931-NOT-RUN", "EN 16931 Schematron artefact not supplied", "WARNING"))
 
     if peppol_xslt:
@@ -166,13 +170,11 @@ def validate_ubl(
         findings.extend(_svrl_findings(svrl))
         stages.append("PEPPOL")
     else:
+        complete = False
         findings.append(Finding("PEPPOL-NOT-RUN", "Peppol Schematron artefact not supplied", "WARNING"))
 
-    return ValidationReport(
-        not any(f.severity == "ERROR" for f in findings),
-        findings,
-        stages,
-    )
+    valid = complete and not any(f.severity == "ERROR" for f in findings)
+    return ValidationReport(valid, findings, stages, complete=complete)
 
 
 def validate_file(path: str, **artefacts) -> ValidationReport:
