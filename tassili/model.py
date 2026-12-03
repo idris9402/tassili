@@ -55,6 +55,7 @@ class Invoice:
     payment_iban: Optional[str] = None
     payment_means_code: Optional[str] = None
     payment_id: Optional[str] = None
+    payment_bic: Optional[str] = None
     note: Optional[str] = None
     profile: str = "eu"
 
@@ -110,6 +111,7 @@ class Invoice:
             payment_iban=d.get("payment_iban"),
             payment_means_code=d.get("payment_means_code"),
             payment_id=d.get("payment_id"),
+            payment_bic=d.get("payment_bic"),
             note=d.get("note"),
             profile=d.get("profile", "eu"),
         )
