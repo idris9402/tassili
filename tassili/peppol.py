@@ -12,6 +12,9 @@ from typing import Any, Dict, Protocol
 import uuid
 import hashlib
 import base64
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+import xml.etree.ElementTree as ET
 
 
 
@@ -132,7 +135,88 @@ def lookup_smp_base_url(participant: PeppolParticipant, sml_domain: str,
 
 def build_smp_service_url(base_url: str, participant: PeppolParticipant,
                           document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE) -> str:
-    return f"{base_url.rstrip('/')}/{participant.identifier}/services/{document_type_id}"
+    participant_path = quote(participant.identifier, safe="")
+    document_path = quote(document_type_id, safe="")
+    return f"{base_url.rstrip('/')}/{participant_path}/services/{document_path}"
+
+
+@dataclass(frozen=True)
+class PeppolEndpoint:
+    address: str
+    transport_profile: str
+    certificate: str
+    process_id: str
+    document_type_id: str
+
+
+def parse_smp_service_metadata(
+    xml_bytes: bytes,
+    process_id: str = PEPPOL_BILLING_PROCESS,
+    document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE,
+) -> list[PeppolEndpoint]:
+    root = ET.fromstring(xml_bytes)
+    endpoints: list[PeppolEndpoint] = []
+    for process in root.iter():
+        if not process.tag.endswith("Process"):
+            continue
+        pid = next((node for node in process.iter()
+                    if node.tag.endswith("ProcessIdentifier")), None)
+        if pid is None or (pid.text or "").strip() != process_id:
+            continue
+        for endpoint in process.iter():
+            if not endpoint.tag.endswith("Endpoint"):
+                continue
+            address = next(
+                ((node.text or "").strip() for node in endpoint.iter()
+                 if node.tag.endswith("Address") and (node.text or "").strip()),
+                "",
+            )
+            certificate = next(
+                ((node.text or "").strip() for node in endpoint.iter()
+                 if node.tag.endswith("Certificate") and (node.text or "").strip()),
+                "",
+            )
+            transport_profile = endpoint.attrib.get("transportProfile", "").strip()
+            if address and transport_profile:
+                endpoints.append(PeppolEndpoint(
+                    address=address,
+                    transport_profile=transport_profile,
+                    certificate=certificate,
+                    process_id=process_id,
+                    document_type_id=document_type_id,
+                ))
+    if not endpoints:
+        raise PeppolSmpLookupError("No matching SMP endpoint found")
+    return endpoints
+
+
+class PeppolSmpClient:
+    """Fetch and parse Peppol SMP service metadata after SML discovery."""
+
+    def __init__(self, base_url: str | None = None, timeout: float = 10.0):
+        self.base_url = base_url
+        self.timeout = timeout
+
+    def fetch_service_metadata(
+        self,
+        participant: PeppolParticipant,
+        document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE,
+        process_id: str = PEPPOL_BILLING_PROCESS,
+        sml_domain: str | None = None,
+    ) -> list[PeppolEndpoint]:
+        base = self.base_url or lookup_smp_base_url(
+            participant,
+            sml_domain or "edelivery.tech.ec.europa.eu",
+            self.timeout,
+        )
+        url = build_smp_service_url(base, participant, document_type_id)
+        request = Request(url, headers={"Accept": "application/xml"})
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                xml_bytes = response.read()
+        except Exception as exc:
+            raise PeppolSmpLookupError(f"SMP metadata request failed: {url}") from exc
+        return parse_smp_service_metadata(xml_bytes, process_id, document_type_id)
 
 
 class HttpPeppolTransport:
