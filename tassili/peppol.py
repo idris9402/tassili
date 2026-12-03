@@ -415,3 +415,26 @@ class HttpPeppolTransport:
                 detail=str(exc),
                 sent_at=_now(),
             )
+
+
+@dataclass(frozen=True)
+class PeppolSecurityMaterial:
+    signing_certificate: str
+    signing_private_key: str
+
+
+def validate_x509_material(certificate_pem: bytes, private_key_pem: bytes) -> None:
+    """Fail closed before future WS-Security signing integration."""
+    if not certificate_pem or b"BEGIN CERTIFICATE" not in certificate_pem:
+        raise ValueError("a PEM X.509 signing certificate is required")
+    if not private_key_pem or b"PRIVATE KEY" not in private_key_pem:
+        raise ValueError("a PEM private key is required")
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import serialization
+        cert = x509.load_pem_x509_certificate(certificate_pem)
+        key = serialization.load_pem_private_key(private_key_pem, password=None)
+        if cert.public_key().public_numbers() != key.public_key().public_numbers():
+            raise ValueError("certificate and private key do not match")
+    except ImportError as exc:
+        raise RuntimeError("X.509 validation requires the optional 'cryptography' dependency") from exc
