@@ -372,6 +372,26 @@ def create_invoice(
         raise HTTPException(status_code=409, detail="invoice number already exists or organization not found") from exc
 
 
+@app.post("/v1/invoices/{invoice_id}/status")
+def transition_invoice(
+    invoice_id: str,
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    target = str(payload.get("status", "")).strip().lower()
+    if not target:
+        raise HTTPException(status_code=422, detail="status is required")
+    try:
+        saved = store.transition_invoice(
+            identity["_organization_id"], invoice_id, target, identity.get("email", "user")
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if saved is None:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    return saved
+
+
 @app.get("/v1/invoices")
 def list_invoices(identity: Dict[str, Any] = Depends(require_org_access)):
     return store.list_invoices(identity["_organization_id"])
