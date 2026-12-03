@@ -133,7 +133,8 @@ La génération PDF est distincte de la validation de conformité. Un PDF produi
 - [x] Persistance SQLite + audit log MVP
 - [x] Interface web Tassili Cloud MVP
 - [x] Gestion clients / produits / factures MVP
-- [x] PostgreSQL backend / stockage documentaire / archivage remains separate
+- [x] PostgreSQL backend
+- [ ] Stockage documentaire / archivage
 - [ ] Réception et archivage
 - [ ] Intégration avec un opérateur de transmission autorisé
 - [ ] Tests de conformité externes avant toute revendication de certification
