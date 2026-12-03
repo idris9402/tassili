@@ -112,6 +112,7 @@ class DryRunPeppolTransport:
 def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | None = None) -> bytes:
     """Wrap a UBL payload in the Peppol Business Message Envelope (SBDH)."""
     import xml.etree.ElementTree as ET
+
     if not document:
         raise ValueError("document is required")
     identifier = instance_identifier or str(uuid.uuid4())
@@ -119,24 +120,35 @@ def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | N
     root = ET.Element(f"{{{SBDH_NAMESPACE}}}StandardBusinessDocument")
     header = ET.SubElement(root, f"{{{SBDH_NAMESPACE}}}StandardBusinessDocumentHeader")
     ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}HeaderVersion").text = PEPPOL_SBDH_VERSION
+
+    authority = "iso6523-actorid-upis"
     sender = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}Sender")
-    ET.SubElement(sender, f"{{{SBDH_NAMESPACE}}}Identifier", scheme=route.sender.scheme).text = route.sender.value
+    ET.SubElement(sender, f"{{{SBDH_NAMESPACE}}}Identifier", Authority=authority).text = (
+        f"{route.sender.scheme}:{route.sender.value}"
+    )
     receiver = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}Receiver")
-    ET.SubElement(receiver, f"{{{SBDH_NAMESPACE}}}Identifier", scheme=route.receiver.scheme).text = route.receiver.value
+    ET.SubElement(receiver, f"{{{SBDH_NAMESPACE}}}Identifier", Authority=authority).text = (
+        f"{route.receiver.scheme}:{route.receiver.value}"
+    )
+
     doc_id = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}DocumentIdentification")
-    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Standard").text = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Standard").text = (
+        "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+    )
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}TypeVersion").text = "2.1"
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = identifier
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Type").text = "Invoice"
+
     scope = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}BusinessScope")
-    for ident, value, scheme in (
+    for scope_type, value, scheme in (
         ("DOCUMENTID", route.document_type_id, "busdox-docid-qns"),
         ("PROCESSID", route.process_id, "cenbii-procid-ubl"),
     ):
         sc = ET.SubElement(scope, f"{{{SBDH_NAMESPACE}}}Scope")
-        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Type").text = ident
-        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Identifier").text = value
-        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = scheme
+        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Type").text = scope_type
+        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = value
+        ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Identifier").text = scheme
+
     try:
         payload = ET.fromstring(document)
     except ET.ParseError as exc:
