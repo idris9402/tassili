@@ -59,6 +59,7 @@ jobs:
             unzip -q "sch/$kind/$ASSET" -d sch/$kind/x
             XSLT=$(find sch/$kind/x -iname '*.xslt' -ipath "*$kind*" | head -1); echo "Using $XSLT"; test -n "$XSLT"
             printf -v "XSLT_$kind" '%s' "$XSLT"
+            echo "XSLT_$kind=$XSLT" >> "$GITHUB_ENV"   # for later steps
           done
           python scripts/check_schematron.py "$XSLT_cii" $(find out -name '*.xml' ! -name '*.ubl.xml' ! -name '*.peppol.xml')
           python scripts/check_schematron.py "$XSLT_ubl" $(find out -name '*.ubl.xml' -o -name '*.peppol.xml')
@@ -79,3 +80,14 @@ jobs:
           SCH=$(find sch/peppol/x -ipath '*rules/sch/PEPPOL-EN16931-UBL.sch' | head -1); echo "Using $SCH"; test -n "$SCH"
           python scripts/compile_schematron.py "$SCH" sch/skeleton sch/PEPPOL-EN16931-UBL.xslt
           python scripts/check_schematron.py sch/PEPPOL-EN16931-UBL.xslt $(find out -name '*.peppol.xml')
+
+      - name: Negative controls (the validators must reject broken files)
+        run: |
+          mkdir -p neg
+          src=out/peppol/RE-2026-1187.peppol.xml
+          # Peppol R003: no BuyerReference / OrderReference
+          grep -v 'BuyerReference' "$src" > neg/no-ref.peppol.xml
+          # EN 16931 BR-03: no IssueDate
+          grep -v 'cbc:IssueDate' "$src" > neg/no-date.ubl.xml
+          ! python scripts/check_schematron.py sch/PEPPOL-EN16931-UBL.xslt neg/no-ref.peppol.xml
+          ! python scripts/check_schematron.py "$XSLT_ubl" neg/no-date.ubl.xml
