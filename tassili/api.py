@@ -392,18 +392,31 @@ def send_invoice(
         raise HTTPException(status_code=422, detail=report)
     sender_id = str(payload.get("sender_id", "")).strip() or (invoice.seller.endpoint_id or "")
     receiver_id = str(payload.get("receiver_id", "")).strip() or (invoice.buyer.endpoint_id or "")
-    if not sender_id or not receiver_id:
-        raise HTTPException(status_code=422, detail="sender_id and receiver_id are required")
-    from .peppol import DryRunPeppolTransport, HttpPeppolTransport
+    sender_scheme = str(payload.get("sender_scheme", "")).strip() or (invoice.seller.endpoint_scheme or "")
+    receiver_scheme = str(payload.get("receiver_scheme", "")).strip() or (invoice.buyer.endpoint_scheme or "")
+    if not sender_id or not receiver_id or not sender_scheme or not receiver_scheme:
+        raise HTTPException(status_code=422, detail="sender/receiver ID and scheme are required")
+    try:
+        sender = make_participant(sender_scheme, sender_id)
+        receiver = make_participant(receiver_scheme, receiver_id)
+        route = PeppolRoute(sender=sender, receiver=receiver)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    smp_endpoint = None
+    if str(payload.get("discover_smp", "")).lower() in {"1", "true", "yes"}:
+        try:
+            smp = PeppolSmpClient(timeout=float(os.getenv("TASSILI_PEPPOL_SMP_TIMEOUT", "10")))
+            smp_endpoint = smp.fetch_as4_endpoint(receiver)
+        except (PeppolSmpLookupError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail=f"Peppol SMP discovery failed: {exc}") from exc, PeppolRoute, make_participant, PeppolSmpClient, PeppolSmpLookupError
     transport_url = os.getenv("TASSILI_PEPPOL_TRANSPORT_URL", "").strip()
     transport = HttpPeppolTransport(
         transport_url, os.getenv("TASSILI_PEPPOL_TRANSPORT_API_KEY", "")
     ) if transport_url else DryRunPeppolTransport()
     document = to_ubl(invoice)
     result = transport.send(
-        document=document, sender_id=sender_id, receiver_id=receiver_id,
-        document_type_id="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",
-        process_id="urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+        document=document, sender_id=sender.identifier, receiver_id=receiver.identifier,
+        document_type_id=route.document_type_id, process_id=route.process_id,
     )
     if result.accepted:
         saved = store.transition_invoice(
@@ -414,7 +427,7 @@ def send_invoice(
     return {
         **saved, "delivery": {
             "accepted": result.accepted, "message_id": result.message_id,
-            "status": result.status, "detail": result.detail, "sent_at": result.sent_at,
+            "status": result.status, "detail": result.detail, "sent_at": result.sent_at,\n            "route": route.as_dict(),\n            "smp_endpoint": ({"address": smp_endpoint.address, "transport_profile": smp_endpoint.transport_profile} if smp_endpoint else None),
         }
     }
 
