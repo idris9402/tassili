@@ -187,3 +187,64 @@ class Store:
                 (organization_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def get_invoice(self, organization_id: str, invoice_id: str) -> Optional[Dict[str, Any]]:
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT id, number, status, profile, data_json, created_at
+                   FROM invoices WHERE organization_id = ? AND id = ?""",
+                (organization_id, invoice_id),
+            ).fetchone()
+        if row is None:
+            return None
+        data = json.loads(row["data_json"])
+        return {
+            "id": row["id"],
+            "number": row["number"],
+            "status": row["status"],
+            "profile": row["profile"],
+            "created_at": row["created_at"],
+            "data": data,
+        }
+
+    def update_invoice(
+        self,
+        organization_id: str,
+        invoice_id: str,
+        invoice: Dict[str, Any],
+        status: str,
+        actor: str,
+    ) -> Optional[Dict[str, Any]]:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT number, profile FROM invoices WHERE organization_id = ? AND id = ?",
+                (organization_id, invoice_id),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                db.execute(
+                    """UPDATE invoices
+                       SET number = ?, status = ?, profile = ?, data_json = ?
+                       WHERE organization_id = ? AND id = ?""",
+                    (
+                        str(invoice["number"]),
+                        status,
+                        str(invoice.get("profile", "eu")),
+                        json.dumps(invoice, ensure_ascii=False, sort_keys=True),
+                        organization_id,
+                        invoice_id,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("invoice number already exists") from exc
+            self._audit(
+                db,
+                organization_id,
+                actor,
+                "update",
+                "invoice",
+                invoice_id,
+                {"number": invoice["number"], "status": status},
+            )
+        return {"id": invoice_id, "number": invoice["number"], "status": status}
