@@ -73,7 +73,9 @@ jobs:
         run: |
           curl -fsSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o ubl-2.1.zip
           unzip -q ubl-2.1.zip -d ubl-2.1
-          test -f ubl-2.1/os-UBL-2.1/xsd/maindoc/UBL-Invoice-2.1.xsd
+          UBL_XSD=$(find ubl-2.1 -path "*/xsd/maindoc/UBL-Invoice-2.1.xsd" | head -1)
+          test -n "$UBL_XSD"
+          echo "UBL_XSD=$UBL_XSD" >> "$GITHUB_ENV"
 
       - name: Compile and run Peppol Schematron
         run: |
@@ -99,6 +101,7 @@ jobs:
 
           python - <<'PY'
           from pathlib import Path
+          import os
           from tassili.validation import validate_file
           cen = next(Path("schematron/ubl").rglob("EN16931-UBL-validation.xslt"))
           report = validate_file(
