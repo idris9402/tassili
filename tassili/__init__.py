@@ -11,7 +11,7 @@ from .facturx import FacturXInspection, inspect_facturx, validate_facturx
 
 __all__ = [
     "Invoice", "Party", "Line", "validate", "to_cii", "to_ubl",
-    "siren_ok", "siret_ok", "fr_vat_ok", "fr_vat_from_siren",
+    "siren_ok", "siret_ok", "gln_ok", "fr_vat_ok", "fr_vat_from_siren",
     "Finding", "ValidationReport", "validate_file",
     "validate_ubl", "validate_cii", "validate_xml",
     "EN16931_VERSION", "PEPPOL_BIS_BILLING_VERSION", "PEPPOL_RELEASE",
