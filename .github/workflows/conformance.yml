@@ -106,6 +106,7 @@ jobs:
           cen = next(Path("schematron/ubl").rglob("EN16931-UBL-validation.xslt"))
           report = validate_file(
               "out/peppol-ubl.xml",
+              xsd=os.environ["UBL_XSD"],
               cen_xslt=str(cen),
               peppol_xslt="peppol/PEPPOL-EN16931-UBL.xslt",
           )
