@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1"
+  push:
+    branches:
+      - "dev/european-core"
   pull_request:
     paths:
       - "tassili/pdf.py"
