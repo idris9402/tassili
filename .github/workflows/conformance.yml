@@ -67,8 +67,8 @@ jobs:
         run: |
           R=OpenPEPPOL/peppol-bis-invoice-3
           gh release view --repo $R --json tagName,assets --jq '.tagName, (.assets[].name)'
-          gh release download --repo $R --dir sch/peppol --pattern '*.zip' || true
-          ls -la sch/peppol || true
+          # the release has no binary assets: use the source archive of the release tag
+          gh release download --repo $R --archive=zip --dir sch/peppol
           for z in sch/peppol/*.zip; do unzip -q -o "$z" -d sch/peppol/x; done
           find sch/peppol/x -iname '*.xslt' -o -iname '*.sch' | head -40
           XSLT=$(find sch/peppol/x -iname 'PEPPOL-EN16931-UBL.xslt' | head -1); echo "Using $XSLT"; test -n "$XSLT"
