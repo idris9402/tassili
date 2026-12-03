@@ -57,10 +57,19 @@ Le résultat est INVALID si une étape obligatoire n'a pas été exécutée. Cel
     pip install -e ".[api]"
     uvicorn tassili.api:app --host 0.0.0.0 --port 8000
 
-Endpoints MVP :
+Endpoints Cloud MVP :
 - GET /health
+- GET / — browser dashboard
+- POST /v1/organizations
+- POST /v1/organizations/users
+- GET/POST /v1/customers
+- GET/POST /v1/products
+- GET/POST /v1/invoices
 - POST /v1/invoices/validate
 - POST /v1/invoices/render
+
+The API requires `TASSILI_API_KEY`. Organization-scoped endpoints also require `X-Organization-ID`.
+The local MVP persists data in SQLite via `TASSILI_DB_PATH` (default: `tassili.db`).
 
 L'API génère CII et UBL, mais ne prétend pas être un Access Point Peppol ni une plateforme agréée française.
 
@@ -106,10 +115,12 @@ La génération PDF est distincte de la validation de conformité. Un PDF produi
 - [x] CI EN 16931 / Peppol / PDF
 - [ ] Validation Factur-X complète : PDF/A-3 + XML + profil + tests externes
 - [ ] Couche France complète et règles pays détaillées
-- [ ] Authentification, organisations et rôles
-- [ ] PostgreSQL / stockage documentaire
-- [ ] Interface web Tassili Cloud
-- [ ] Gestion clients / produits / modèles
+- [x] Authentification API par clé
+- [x] Organisations et rôles
+- [x] Persistance SQLite + audit log MVP
+- [x] Interface web Tassili Cloud MVP
+- [x] Gestion clients / produits / factures MVP
+- [ ] PostgreSQL / stockage documentaire / archivage
 - [ ] Réception et archivage
 - [ ] Intégration avec un opérateur de transmission autorisé
 - [ ] Tests de conformité externes avant toute revendication de certification
