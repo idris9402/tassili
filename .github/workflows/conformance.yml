@@ -71,17 +71,17 @@ jobs:
           git clone --depth 1 --branch 2026-Q4 https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
           test -f peppol/rules/sch/PEPPOL-EN16931-UBL.sch
           git clone --depth 1 https://github.com/Schematron/stf.git schematron-stf
-          cp schematron-stf/iso-schematron-xslt2/iso_svrl_for_xslt2.xsl peppol/
-          cp schematron-stf/iso-schematron-xslt2/iso_schematron_skeleton_for_saxon.xsl peppol/
+          cp -R schematron-stf/iso-schematron-xslt2/. peppol/schematron-skeleton/
 
           python - <<'PY'
           from pathlib import Path
           from saxonche import PySaxonProcessor
           sch = Path("peppol/rules/sch/PEPPOL-EN16931-UBL.sch")
+          compiler_xslt = Path("peppol/schematron-skeleton/iso_svrl_for_xslt2.xsl")
           out = Path("peppol/PEPPOL-EN16931-UBL.xslt")
           with PySaxonProcessor(license=False) as proc:
               compiler = proc.new_xslt30_processor().compile_stylesheet(
-                  stylesheet_file="peppol/iso_svrl_for_xslt2.xsl"
+                  stylesheet_file=str(compiler_xslt)
               )
               compiler.transform_to_file(source_file=str(sch), output_file=str(out))
           assert out.exists() and out.stat().st_size > 0
