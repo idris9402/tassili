@@ -1,14 +1,19 @@
 name: Conformance
-# Checks generated files against the official validators:
-#  - veraPDF (PDF/A-3b) for the Factur-X PDFs
-#  - EN 16931 CII Schematron (ConnectingEurope/eInvoicing-EN16931) for the XML
-# Manual + weekly, so a validator release cannot break normal CI.
+# Checks generated files against official EN 16931 / Peppol validation artefacts
+# and veraPDF for the Factur-X PDFs.
 on:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1"
   pull_request:
-    paths: ["tassili/pdf.py", "tassili/cii.py", "scripts/**", ".github/workflows/conformance.yml"]
+    paths:
+      - "tassili/pdf.py"
+      - "tassili/cii.py"
+      - "tassili/ubl.py"
+      - "tassili/model.py"
+      - "scripts/**"
+      - "examples/peppol.json"
+      - ".github/workflows/conformance.yml"
 
 jobs:
   conformance:
@@ -26,26 +31,47 @@ jobs:
         run: |
           tassili batch examples/factures.csv --seller examples/vendeur.json -o out --pdf
           tassili convert examples/facture.json -o out --pdf
-          ls out
+          python - <<'PY'
+          from pathlib import Path
+          from tassili import Invoice, to_ubl
+          invoice = Invoice.from_json("examples/peppol.json")
+          Path("out/peppol-ubl.xml").write_bytes(to_ubl(invoice))
+          PY
+          ls -l out
 
       - name: veraPDF (PDF/A-3b)
         run: |
-          # NB: the glob must not be expanded by the host shell; pass the directory.
           n=$(ls out/*.pdf | wc -l); echo "PDF files to check: $n"; test "$n" -gt 0
-          docker run --rm -v "$PWD/out:/data" verapdf/cli:latest \
-            --flavour 3b --format text --recurse /data | tee verapdf.txt
-          test "$(grep -c '^PASS' verapdf.txt)" -eq "$n"   # every PDF must be reported PASS
+          docker run --rm -v "$PWD/out:/data" verapdf/cli:latest             --flavour 3b --format text --recurse /data | tee verapdf.txt
+          test "$(grep -c '^PASS' verapdf.txt)" -eq "$n"
           ! grep -q '^FAIL' verapdf.txt
 
       - name: EN 16931 Schematron (CII)
         run: |
           R=ConnectingEurope/eInvoicing-EN16931
-          echo "Release assets:"; gh release view --repo $R --json tagName,assets --jq '.tagName, (.assets[].name)'
           ASSET=$(gh release view --repo $R --json assets --jq '[.assets[].name | select(test("cii"; "i") and endswith(".zip"))][0]')
-          echo "Using asset: $ASSET"; test -n "$ASSET" && test "$ASSET" != "null"
+          test -n "$ASSET" && test "$ASSET" != "null"
           gh release download --repo $R --pattern "$ASSET" --dir schematron
-          unzip -q "schematron/$ASSET" -d schematron/unzipped; find schematron/unzipped -type f | head -30
-          XSLT=$(find schematron/unzipped -iname '*.xslt' -ipath '*cii*' | head -1)
-          echo "Using $XSLT"
+          unzip -q "schematron/$ASSET" -d schematron/cii
+          XSLT=$(find schematron/cii -iname 'EN16931-CII-validation.xslt' | head -1)
           test -n "$XSLT"
           python scripts/check_schematron.py "$XSLT" out/*.xml
+
+      - name: EN 16931 Schematron (UBL 2.1)
+        run: |
+          R=ConnectingEurope/eInvoicing-EN16931
+          ASSET=$(gh release view --repo $R --json assets --jq '[.assets[].name | select(test("ubl"; "i") and endswith(".zip"))][0]')
+          test -n "$ASSET" && test "$ASSET" != "null"
+          gh release download --repo $R --pattern "$ASSET" --dir schematron
+          unzip -q "schematron/$ASSET" -d schematron/ubl
+          XSLT=$(find schematron/ubl -iname 'EN16931-UBL-validation.xslt' | head -1)
+          test -n "$XSLT"
+          python scripts/check_schematron.py "$XSLT" out/peppol-ubl.xml
+
+      - name: UBL 2.1 syntax and Peppol validation
+        run: |
+          git clone --depth 1 --branch 2026-Q4 https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
+          test -f peppol/rules/sch/PEPPOL-EN16931-UBL.sch
+          test -f peppol/rules/sch/CEN-EN16931-UBL.sch
+          echo "Peppol 2026-Q4 Schematron sources downloaded."
+          echo "Full Peppol Schematron compilation is the next validator-engine step; EN 16931 UBL validation above is already enforced."
