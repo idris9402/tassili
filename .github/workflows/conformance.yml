@@ -68,7 +68,8 @@ jobs:
 
       - name: Compile and run Peppol Schematron
         run: |
-          git clone --depth 1 --branch 2026-Q4 --single-branch https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol || git clone --depth 1 --branch main https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
+          git clone --depth 1 --branch 2026-Q4-MR --single-branch https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
+          test "$(git -C peppol rev-parse HEAD)" = "c4277579a9a73398e92e098405a6dd8c6e3f4a6d"
           test -f peppol/rules/sch/PEPPOL-EN16931-UBL.sch
           git clone --depth 1 https://github.com/Schematron/stf.git schematron-stf
           cp -R schematron-stf/iso-schematron-xslt2/. peppol/schematron-skeleton/
