@@ -773,3 +773,26 @@ def encrypt_as4_attachment(
         attachment=ciphertext,
         content_id=content_id,
     )
+
+
+def extract_ap_certificate_id(certificate_pem: str | bytes) -> str:
+    """Return the Peppol AP identifier from the certificate subject CNAME."""
+    try:
+        from cryptography import x509
+        from cryptography.x509.oid import NameOID
+    except ImportError as exc:
+        raise RuntimeError("cryptography is required for Peppol certificate handling") from exc
+    raw = certificate_pem.encode("ascii") if isinstance(certificate_pem, str) else certificate_pem
+    cert = x509.load_pem_x509_certificate(raw)
+    attrs = cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    if not attrs or not attrs[0].value.strip():
+        raise ValueError("Peppol AP certificate has no Subject Common Name")
+    return attrs[0].value.strip()
+
+
+def require_business_level_signature(endpoint: "PeppolEndpoint") -> None:
+    if endpoint.require_business_level_signature:
+        raise ValueError(
+            "The discovered Peppol endpoint requires a business-level signature; "
+            "Tassili does not yet implement that business signature profile."
+        )
