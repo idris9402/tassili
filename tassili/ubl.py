@@ -51,8 +51,8 @@ def _party(parent, name, party, require_endpoint=False):
 
     address = _a(p, "PostalAddress")
     _e(address, "StreetName", party.address)
-    _e(address, "PostalZone", party.postcode)
     _e(address, "CityName", party.city)
+    _e(address, "PostalZone", party.postcode)
     country = _a(address, "Country")
     _e(country, "IdentificationCode", party.country.upper())
 
