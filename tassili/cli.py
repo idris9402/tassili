@@ -1,10 +1,11 @@
-"""tassili check FILE.json | convert FILE.json [--pdf] | batch FILE.csv --seller S.json [--pdf] | extract FILE.pdf"""
+"""tassili check | convert | batch | extract | validate-xml."""
 import argparse
 import os
 import sys
 
 from .model import Invoice
 from .validate import validate
+from .validation import validate_file
 from .cii import to_cii
 from .csv_import import load_csv
 
@@ -50,27 +51,51 @@ def _extract(path):
     return 0
 
 
+def _validate_xml(args):
+    report = validate_file(
+        args.file,
+        xsd=args.xsd,
+        cen_xslt=args.cen_xslt,
+        peppol_xslt=args.peppol_xslt,
+    )
+    print(report.text())
+    return 0 if report.valid else 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="tassili", description="Factures électroniques EN 16931 / Factur-X")
     sub = p.add_subparsers(dest="cmd", required=True)
+
     c = sub.add_parser("check", help="vérifier une facture JSON")
     c.add_argument("file")
+
     v = sub.add_parser("convert", help="JSON → XML CII (Factur-X EN 16931)")
     v.add_argument("file")
     v.add_argument("-o", "--outdir", default="out")
-    v.add_argument("--force", action="store_true", help="générer même en cas d'erreur")
-    v.add_argument("--pdf", action="store_true", help="produire aussi le PDF Factur-X (pip install 'tassili[pdf]')")
+    v.add_argument("--force", action="store_true")
+    v.add_argument("--pdf", action="store_true")
+
     b = sub.add_parser("batch", help="CSV → une facture XML par numéro")
     b.add_argument("file")
-    b.add_argument("--seller", required=True, help="profil vendeur JSON")
+    b.add_argument("--seller", required=True)
     b.add_argument("-o", "--outdir", default="out")
-    b.add_argument("--pdf", action="store_true", help="produire aussi les PDF Factur-X")
-    x = sub.add_parser("extract", help="extraire le XML embarqué d'un PDF Factur-X (stdout)")
+    b.add_argument("--pdf", action="store_true")
+
+    x = sub.add_parser("extract", help="extraire le XML embarqué d'un PDF Factur-X")
     x.add_argument("file")
+
+    z = sub.add_parser("validate-xml", help="valider un UBL XML avec des artefacts officiels")
+    z.add_argument("file")
+    z.add_argument("--xsd", help="UBL Invoice/UBL CreditNote XSD")
+    z.add_argument("--cen-xslt", help="EN 16931 precompiled Schematron XSLT")
+    z.add_argument("--peppol-xslt", help="Peppol BIS Schematron XSLT")
+
     a = p.parse_args(argv)
 
     if a.cmd == "extract":
         return _extract(a.file)
+    if a.cmd == "validate-xml":
+        return _validate_xml(a)
 
     invoices = load_csv(a.file, a.seller) if a.cmd == "batch" else [Invoice.from_json(a.file)]
     failed = 0
