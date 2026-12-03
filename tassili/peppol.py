@@ -650,3 +650,40 @@ def sign_as4_soap_with_attachment(
     ref = etree.SubElement(token_ref, "{%s}Reference" % WSSE, URI="#" + bst_id, ValueType=X509_VALUE)
     security.append(signature)
     return etree.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+@dataclass(frozen=True)
+class PeppolAs4Receipt:
+    ref_to_message_id: str
+    message_id: str
+    is_receipt: bool
+    errors: tuple[str, ...] = ()
+
+
+def parse_as4_receipt(xml_bytes: bytes) -> PeppolAs4Receipt:
+    """Parse an AS4 SignalMessage receipt or error response."""
+    root = ET.fromstring(xml_bytes)
+    message_id = next((n.text.strip() for n in root.iter() if n.tag.endswith("MessageId") and n.text), "")
+    ref = next((n.text.strip() for n in root.iter() if n.tag.endswith("RefToMessageId") and n.text), "")
+    has_receipt = any(n.tag.endswith("Receipt") for n in root.iter())
+    errors = tuple(
+        (n.text or "").strip()
+        for n in root.iter()
+        if n.tag.endswith("Error") and (n.text or "").strip()
+    )
+    return PeppolAs4Receipt(
+        ref_to_message_id=ref,
+        message_id=message_id,
+        is_receipt=has_receipt,
+        errors=errors,
+    )
+
+
+def build_as4_tls_context(cafile: str | None = None):
+    """Build a strict TLS client context for Peppol AP HTTPS transport."""
+    import ssl
+    context = ssl.create_default_context(cafile=cafile)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    return context
