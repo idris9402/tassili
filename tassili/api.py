@@ -79,7 +79,11 @@ async def add_security_headers(request: Request, call_next):
 
 @app.get("/health")
 def health() -> Dict[str, str]:
-    return {"status": "ok", "service": "tassili"}
+    try:
+        store.ping()
+        return {"status": "ok", "service": "tassili", "database": "ok"}
+    except Exception:
+        return {"status": "degraded", "service": "tassili", "database": "unavailable"}
 
 
 @app.post("/v1/invoices/validate")
