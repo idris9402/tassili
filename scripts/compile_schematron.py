@@ -1,7 +1,7 @@
 """Compile an ISO Schematron (.sch) into a validating XSLT with the ISO skeleton.
 
 usage: python scripts/compile_schematron.py <rules.sch> <skeleton-dir> <out.xslt>
-<skeleton-dir> must contain iso_dsdl_include.xsl, iso_abstract_expand.xsl and
+<skeleton-dir> must contain iso_dsdl_include.xsl, iso_abstract_expand.xsl, iso_schematron_skeleton_for_saxon.xsl and
 iso_svrl_for_xslt2.xsl (from https://github.com/Schematron/schematron, trunk/schematron/code).
 Requires: pip install saxonche
 """
