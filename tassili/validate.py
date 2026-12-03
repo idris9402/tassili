@@ -30,6 +30,14 @@ def siren_ok(siren: str) -> bool:
 def siret_ok(siret: str) -> bool:
     return bool(re.fullmatch(r"\d{14}", siret or "")) and luhn_ok(siret)
 
+def gln_ok(gln: str) -> bool:
+    """Validate a 13-digit GS1 GLN using its modulo-10 check digit."""
+    if not re.fullmatch(r"\d{13}", gln or ""):
+        return False
+    digits = [int(ch) for ch in gln[:-1]][::-1]
+    weighted = sum(d * (3 if i % 2 == 0 else 1) for i, d in enumerate(digits))
+    return (10 - (weighted % 10)) % 10 == int(gln[-1])
+
 
 def fr_vat_from_siren(siren: str) -> str:
     key = (12 + 3 * (int(siren) % 97)) % 97
@@ -66,6 +74,8 @@ def _party(p: Party, role: str, errors: List[str], warnings: List[str], vat_requ
             errors.append(f"{role} : EndpointID obligatoire pour Peppol")
         if not p.endpoint_scheme:
             errors.append(f"{role} : schemeID EndpointID obligatoire pour Peppol")
+        elif p.endpoint_scheme == "0088" and not gln_ok(p.endpoint_id):
+            errors.append(f"{role} : EndpointID GLN invalide pour le schemeID 0088 ({p.endpoint_id})")
 
 
 def validate(inv: Invoice, profile: Optional[str] = None) -> dict:
