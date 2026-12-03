@@ -109,6 +109,9 @@ def to_ubl(invoice):
     _party(root, "AccountingSupplierParty", invoice.seller, require_endpoint=peppol)
     _party(root, "AccountingCustomerParty", invoice.buyer, require_endpoint=peppol)
 
+    if invoice.due_date:
+        _e(root, "DueDate", invoice.due_date.isoformat())
+
     if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id:
         payment = _a(root, "PaymentMeans")
         _e(payment, "PaymentMeansCode", invoice.payment_means_code or "58")
@@ -121,8 +124,24 @@ def to_ubl(invoice):
                 branch = _a(account, "FinancialInstitutionBranch")
                 _e(branch, "ID", invoice.payment_bic)
 
-    if invoice.due_date:
-        _e(root, "DueDate", invoice.due_date.isoformat())
+    tax_total = _a(root, "TaxTotal")
+    _amount(tax_total, "TaxAmount", invoice.total_vat, invoice.currency)
+
+    for (category, rate), values in invoice.vat_breakdown().items():
+        subtotal = _a(tax_total, "TaxSubtotal")
+        _amount(subtotal, "TaxableAmount", values["base"], invoice.currency)
+        _amount(subtotal, "TaxAmount", values["tax"], invoice.currency)
+        tax_category = _a(subtotal, "TaxCategory")
+        _e(tax_category, "ID", category)
+        _e(tax_category, "Percent", f"{rate:.2f}")
+        tax_scheme = _a(tax_category, "TaxScheme")
+        _e(tax_scheme, "ID", "VAT")
+
+    monetary = _a(root, "LegalMonetaryTotal")
+    _amount(monetary, "LineExtensionAmount", invoice.total_net, invoice.currency)
+    _amount(monetary, "TaxExclusiveAmount", invoice.total_net, invoice.currency)
+    _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, invoice.currency)
+    _amount(monetary, "PayableAmount", invoice.total_gross, invoice.currency)
 
     for index, line in enumerate(invoice.lines, 1):
         line_node = _a(root, "CreditNoteLine" if credit else "InvoiceLine")
@@ -147,24 +166,5 @@ def to_ubl(invoice):
 
         price = _a(line_node, "Price")
         _amount(price, "PriceAmount", line.unit_price, invoice.currency)
-
-    tax_total = _a(root, "TaxTotal")
-    _amount(tax_total, "TaxAmount", invoice.total_vat, invoice.currency)
-
-    for (category, rate), values in invoice.vat_breakdown().items():
-        subtotal = _a(tax_total, "TaxSubtotal")
-        _amount(subtotal, "TaxableAmount", values["base"], invoice.currency)
-        _amount(subtotal, "TaxAmount", values["tax"], invoice.currency)
-        tax_category = _a(subtotal, "TaxCategory")
-        _e(tax_category, "ID", category)
-        _e(tax_category, "Percent", f"{rate:.2f}")
-        tax_scheme = _a(tax_category, "TaxScheme")
-        _e(tax_scheme, "ID", "VAT")
-
-    monetary = _a(root, "LegalMonetaryTotal")
-    _amount(monetary, "LineExtensionAmount", invoice.total_net, invoice.currency)
-    _amount(monetary, "TaxExclusiveAmount", invoice.total_net, invoice.currency)
-    _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, invoice.currency)
-    _amount(monetary, "PayableAmount", invoice.total_gross, invoice.currency)
 
     return tostring(root, encoding="utf-8", xml_declaration=True)
