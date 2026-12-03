@@ -209,6 +209,15 @@ class Store:
             self._audit(db, organization_id, email, "create", "user", user_id, {"role": role})
         return {"id": user_id, "email": email.lower(), "role": role}
 
+    def set_user_password(self, organization_id: str, email: str, password: str) -> bool:
+        password_hash = hash_password(password)
+        with self._connect() as db:
+            cur = db.execute(
+                "UPDATE users SET password_hash = ?, active = 1 WHERE organization_id = ? AND email = ?",
+                (password_hash, organization_id, email.lower()),
+            )
+            return cur.rowcount == 1
+
     def authenticate_user(self, email: str, password: str) -> Optional[Dict[str, Any]]:
         with self._connect() as db:
             rows = db.execute(
