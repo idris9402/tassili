@@ -58,8 +58,15 @@ app = FastAPI(
     title="Tassili API",
     version="0.1.0",
     description="European e-invoicing engine: EN 16931 / UBL / CII / Factur-X.",
-    max_body_size=MAX_BODY_SIZE,
 )
+
+
+@app.middleware("http")
+async def enforce_body_limit(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length and int(content_length) > MAX_BODY_SIZE:
+        raise HTTPException(status_code=413, detail="Request body too large")
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -112,6 +119,7 @@ def render_invoice(
     }
 
 from .store import Store
+from .web import dashboard_html
 
 store = Store()
 
@@ -207,3 +215,8 @@ def create_invoice(request: Request, payload: Dict[str, Any], _: str = Depends(r
 @app.get("/v1/invoices")
 def list_invoices(request: Request, _: str = Depends(require_api_key)):
     return store.list_invoices(organization_id_header(request))
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return dashboard_html()
