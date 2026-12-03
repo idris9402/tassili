@@ -2,52 +2,69 @@
 
 Tassili est un moteur open source pour construire et valider des factures électroniques européennes autour de EN 16931, UBL 2.1, CII et Factur-X.
 
-Le projet distingue volontairement :
-- le format et la conformité documentaire (EN 16931 / Peppol / Factur-X) ;
-- la couche pays (par exemple France : SIREN, SIRET, TVA FR) ;
-- l'acheminement légal via un opérateur / une plateforme disposant des autorisations nécessaires.
+## Standards suivis
 
-Peppol BIS Billing 3.1.0 est une CIUS de EN 16931. Sa validation officielle est organisée par étapes : syntaxe UBL, EN 16931, puis règles CIUS/Peppol.
+- EN 16931 validation artefacts : **1.3.17**
+- Peppol BIS Billing : **3.1.0 / 2026-Q4**
+- Syntaxes : **UBL 2.1** et **UN/CEFACT CII**
+- Documents : Invoice et CreditNote
+
+Les artefacts officiels sont récupérés séparément par la CI ; ils ne sont pas copiés dans le paquet Tassili. La documentation Peppol décrit une validation en étapes : syntaxe, EN 16931 puis règles CIUS/Peppol. Les release notes 3.1.0 indiquent une publication le 23 novembre 2026 et une date obligatoire au 22 février 2027.
 
 ## Fonctionnalités
 
 - Modèle européen de facture avec parties internationales
+- Couche française : SIREN, TVA française, taux et catégories
 - Calcul exact des totaux avec Decimal
 - Génération CII EN 16931
 - Génération UBL 2.1 Invoice / CreditNote
 - Support du profil Peppol dans le générateur UBL
+- Validation UBL et CII : XML → XSD → EN 16931 → Peppol
+- Rapport CLI ou JSON avec identifiants de règles
 - PDF Factur-X avec XML embarqué
 - Import CSV par lots
-- Validation structurée UBL XSD → EN 16931 → Peppol
-- Rapport CLI ou JSON avec identifiants de règles
-- Tests automatisés
-- Artefacts officiels EN 16931 version 1.3.17 utilisés en CI
-- Validation Peppol BIS Billing 3.1.0 / 2026-Q4 en CI
+- Import Excel par lots
+- API HTTP optionnelle pour le futur Cloud
+- Tests automatisés et workflow de conformance
 
 ## Installation
 
     pip install -e .
     pip install -e ".[validation]"
+    pip install -e ".[pdf]"
+    pip install -e ".[excel]"
+    pip install -e ".[api]"
 
 ## Utilisation
 
     tassili check examples/facture.json
     tassili convert examples/facture.json -o out/
     tassili batch examples/factures.csv --seller examples/vendeur.json -o out/
+    tassili batch-xlsx factures.xlsx --seller examples/vendeur.json -o out/
 
-### Validation UBL
+### Validation UBL ou CII
 
-Pour une validation complète, fournir les artefacts officiels locaux :
+    tassili validate out/document.xml --xsd path/to/document.xsd --cen-xslt path/to/EN16931-validation.xslt --peppol-xslt path/to/PEPPOL-validation.xslt
 
-    tassili validate out/peppol-ubl.xml --xsd path/to/UBL-Invoice-2.1.xsd --cen-xslt path/to/EN16931-UBL-validation.xslt --peppol-xslt path/to/PEPPOL-EN16931-UBL.xslt
+Pour un rapport machine-readable :
 
-Le résultat est INVALID si une des trois étapes n'a pas été exécutée. Cela évite de confondre XML bien formé avec facture conforme.
+    tassili validate out/document.xml --cen-xslt path/to/EN16931-validation.xslt --peppol-xslt path/to/PEPPOL-validation.xslt --json
 
-Pour une intégration API :
+Le résultat est INVALID si une étape obligatoire n'a pas été exécutée. Cela évite de confondre XML bien formé avec document conforme.
 
-    tassili validate out/peppol-ubl.xml --cen-xslt path/to/EN16931-UBL-validation.xslt --peppol-xslt path/to/PEPPOL-EN16931-UBL.xslt --json
+### API
 
-## PDF Factur-X
+    pip install -e ".[api]"
+    uvicorn tassili.api:app --host 0.0.0.0 --port 8000
+
+Endpoints MVP :
+- GET /health
+- POST /v1/invoices/validate
+- POST /v1/invoices/render
+
+L'API génère CII et UBL, mais ne prétend pas être un Access Point Peppol ni une plateforme agréée française.
+
+### PDF Factur-X
 
     pip install -e ".[pdf]"
     tassili convert examples/facture.json -o out/ --pdf
@@ -57,22 +74,22 @@ La génération PDF est distincte de la validation de conformité. Un PDF produi
 
 ## Architecture
 
-    JSON / CSV / API
-            |
-            v
-      Tassili Core
-       /    |    \
-      v     v     v
-    CII    UBL    Factur-X PDF
-      |     |          |
-      v     v          v
-    EN16931 XSD     PDF/A + XML
-            |
-            v
-       Peppol BIS 3.1.0
-            |
-            v
-    plateforme de transmission
+    JSON / CSV / Excel / API
+              |
+              v
+        Tassili Core
+         /    |    \
+        v     v     v
+      CII    UBL    Factur-X PDF
+        |     |          |
+        v     v          v
+      EN16931 XSD     PDF/A + XML
+              |
+              v
+         Peppol BIS
+              |
+              v
+      opérateur de transmission
 
 ## Feuille de route
 
@@ -81,30 +98,25 @@ La génération PDF est distincte de la validation de conformité. Un PDF produi
 - [x] UBL 2.1 Invoice / CreditNote
 - [x] Générateur Peppol UBL de base
 - [x] Moteur de validation structuré
+- [x] Validation CII / UBL dans le moteur
 - [x] Rapport JSON
-- [x] CI EN 16931 / Peppol
-- [ ] Validation CII complète intégrée au même moteur
-- [ ] Validation Factur-X PDF/A-3 + XML + profil
-- [ ] Couche France complète
-- [ ] API HTTP
-- [ ] Authentification et comptes
-- [ ] Stockage/archivage
-- [ ] Import Excel
+- [x] Import CSV
+- [x] Import Excel
+- [x] API HTTP MVP
+- [x] CI EN 16931 / Peppol / PDF
+- [ ] Validation Factur-X complète : PDF/A-3 + XML + profil + tests externes
+- [ ] Couche France complète et règles pays détaillées
+- [ ] Authentification, organisations et rôles
+- [ ] PostgreSQL / stockage documentaire
 - [ ] Interface web Tassili Cloud
-- [ ] Intégration avec un opérateur autorisé pour l'émission/réception
+- [ ] Gestion clients / produits / modèles
+- [ ] Réception et archivage
+- [ ] Intégration avec un opérateur de transmission autorisé
 - [ ] Tests de conformité externes avant toute revendication de certification
 
 ## Tassili Cloud
 
-Le cœur open source peut rester gratuit. Une future version Cloud pourra ajouter :
-- création et gestion des factures ;
-- clients, produits et modèles ;
-- PDF Factur-X ;
-- API ;
-- import Excel ;
-- archivage ;
-- comptes multi-utilisateurs ;
-- connexion à un opérateur de transmission approprié.
+Le cœur open source peut rester gratuit. Une future version Cloud pourra ajouter création de factures, clients, produits, modèles, PDF Factur-X, API, import Excel, archivage, comptes multi-utilisateurs et connexion à un opérateur de transmission approprié.
 
 Les prix commerciaux seront définis après validation du MVP.
 
@@ -112,4 +124,4 @@ Les prix commerciaux seront définis après validation du MVP.
 
 MIT
 
-Les artefacts officiels EN 16931 sont distribués sous EUPL 1.2. Tassili ne les vend ni ne les présente comme sa propre œuvre ; la CI les récupère comme dépendances de validation externes.
+Les artefacts EN 16931 officiels restent sous leur propre licence ; Tassili les utilise comme dépendances externes de validation.
