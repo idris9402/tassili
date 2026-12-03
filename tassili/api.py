@@ -372,6 +372,53 @@ def create_invoice(
         raise HTTPException(status_code=409, detail="invoice number already exists or organization not found") from exc
 
 
+@app.post("/v1/invoices/{invoice_id}/send")
+def send_invoice(
+    invoice_id: str,
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    item = store.get_invoice(identity["_organization_id"], invoice_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    if item["status"] != "archived":
+        raise HTTPException(status_code=409, detail="invoice must be archived before sending")
+    try:
+        invoice = Invoice.from_dict(item["data"])
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    report = validate(invoice)
+    if not report["ok"]:
+        raise HTTPException(status_code=422, detail=report)
+    sender_id = str(payload.get("sender_id", "")).strip() or (invoice.seller.endpoint_id or "")
+    receiver_id = str(payload.get("receiver_id", "")).strip() or (invoice.buyer.endpoint_id or "")
+    if not sender_id or not receiver_id:
+        raise HTTPException(status_code=422, detail="sender_id and receiver_id are required")
+    from .peppol import DryRunPeppolTransport, HttpPeppolTransport
+    transport_url = os.getenv("TASSILI_PEPPOL_TRANSPORT_URL", "").strip()
+    transport = HttpPeppolTransport(
+        transport_url, os.getenv("TASSILI_PEPPOL_TRANSPORT_API_KEY", "")
+    ) if transport_url else DryRunPeppolTransport()
+    document = to_ubl(invoice)
+    result = transport.send(
+        document=document, sender_id=sender_id, receiver_id=receiver_id,
+        document_type_id="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",
+        process_id="urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+    )
+    if result.accepted:
+        saved = store.transition_invoice(
+            identity["_organization_id"], invoice_id, "sent", identity.get("email", "user")
+        )
+    else:
+        saved = {"id": invoice_id, "number": invoice.number, "status": item["status"]}
+    return {
+        **saved, "delivery": {
+            "accepted": result.accepted, "message_id": result.message_id,
+            "status": result.status, "detail": result.detail, "sent_at": result.sent_at,
+        }
+    }
+
+
 @app.post("/v1/invoices/{invoice_id}/status")
 def transition_invoice(
     invoice_id: str,
