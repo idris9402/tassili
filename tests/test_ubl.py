@@ -64,7 +64,7 @@ def test_peppol_ubl():
     assert root.find("cbc:BuyerReference", NS).text == "BR-1"
     assert root.find(".//cac:PartyName/cbc:Name", NS).text == "Seller"
     assert root.find(".//cac:PartyLegalEntity/cbc:CompanyID", NS).text == "123456789"
-    assert root.find(".//cac:PaymentMeans/cbc:PaymentID", NS).text is None
+    assert root.find(".//cac:PaymentMeans/cbc:PaymentID", NS) is None
 
 
 def test_payment_bic_mapping():
