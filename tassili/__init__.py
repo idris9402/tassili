@@ -27,3 +27,5 @@ __all__ = [
     "lookup_smp_base_url", "build_smp_service_url", "parse_smp_service_metadata",
 ]
 __version__ = "0.1.0"
+
+from .peppol import PeppolSecurityMaterial, validate_x509_material, sign_as4_soap_envelope
