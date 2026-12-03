@@ -55,8 +55,10 @@ def render_pdf(inv: Invoice) -> bytes:
         if p.address:
             rows.append(p.address)
         rows.append(" ".join(x for x in (p.postcode, p.city) if x) + f" ({p.country})")
-        if p.siren:
-            rows.append(f"SIREN : {p.siren}")
+        legal = p.legal_identifier
+        if legal:
+            rows.append(f"SIREN : {legal[0]}" if legal[1] == "0002" else
+                        f"ID{' (' + legal[1] + ')' if legal[1] else ''} : {legal[0]}")
         if p.vat_id:
             rows.append(f"TVA : {p.vat_id}")
         return [Paragraph(r, base if i else bold) for i, r in enumerate(rows)]
@@ -108,6 +110,16 @@ def render_pdf(inv: Invoice) -> bytes:
     ]))
     story += [tt, Spacer(1, 8 * mm)]
 
+    if inv.order_reference:
+        story.append(Paragraph(f"Réf. commande : {inv.order_reference}", base))
+    if inv.buyer_reference:
+        story.append(Paragraph(f"Réf. acheteur : {inv.buyer_reference}", base))
+    if inv.preceding_invoice:
+        story.append(Paragraph(f"Avoir relatif à la facture : {inv.preceding_invoice}", base))
+    if inv.exemption_reason:
+        story.append(Paragraph(f"Motif d'exonération de TVA : {inv.exemption_reason}", base))
+    if inv.payment_terms:
+        story.append(Paragraph(f"Conditions de paiement : {inv.payment_terms}", base))
     if inv.payment_iban:
         story.append(Paragraph(f"IBAN : {inv.payment_iban}", base))
     if inv.note:

@@ -43,7 +43,7 @@ def test_detects_errors():
     d["buyer"]["vat_id"] = "FR99987654324"
     d["lines"][0]["vat_rate"] = 0
     d["due_date"] = "2026-01-01"
-    res = validate(Invoice.from_dict(d))
+    res = validate(Invoice.from_dict(d), lang="fr")
     text = " ".join(res["errors"])
     assert not res["ok"]
     assert "SIREN invalide" in text

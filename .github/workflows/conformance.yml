@@ -1,14 +1,16 @@
 name: Conformance
 # Checks generated files against the official validators:
 #  - veraPDF (PDF/A-3b) for the Factur-X PDFs
-#  - EN 16931 CII Schematron (ConnectingEurope/eInvoicing-EN16931) for the XML
-# Manual + weekly, so a validator release cannot break normal CI.
+#  - OASIS UBL 2.1 XSD for the UBL / Peppol files (element order matters)
+#  - EN 16931 Schematron (ConnectingEurope/eInvoicing-EN16931): CII and UBL
+#  - Peppol BIS Billing 3.0 Schematron (OpenPEPPOL/peppol-bis-invoice-3)
+# Manual + weekly + on changes to the generators, so a validator release cannot break normal CI.
 on:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1"
   pull_request:
-    paths: ["tassili/pdf.py", "tassili/cii.py", "scripts/**", ".github/workflows/conformance.yml"]
+    paths: ["tassili/**", "scripts/**", "examples/**", ".github/workflows/conformance.yml"]
 
 jobs:
   conformance:
@@ -20,32 +22,54 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[pdf]" saxonche
+      - run: pip install -e ".[pdf]" saxonche lxml
 
-      - name: Generate sample invoices
+      - name: Generate sample invoices (CII + UBL + Peppol + Factur-X PDF)
         run: |
-          tassili batch examples/factures.csv --seller examples/vendeur.json -o out --pdf
-          tassili convert examples/facture.json -o out --pdf
-          ls out
+          set -e
+          tassili convert examples/facture.json -f cii,ubl --pdf -o out/fr
+          tassili convert examples/avoir.json   -f cii,ubl --pdf -o out/fr
+          tassili batch examples/factures.csv --seller examples/vendeur.json -f cii,ubl --pdf -o out/fr
+          for f in examples/peppol/*.json; do tassili convert "$f" -f all --pdf -o out/peppol; done
+          find out -type f | sort
 
       - name: veraPDF (PDF/A-3b)
         run: |
           # NB: the glob must not be expanded by the host shell; pass the directory.
-          n=$(ls out/*.pdf | wc -l); echo "PDF files to check: $n"; test "$n" -gt 0
+          n=$(find out -name '*.pdf' | wc -l); echo "PDF files to check: $n"; test "$n" -gt 0
           docker run --rm -v "$PWD/out:/data" verapdf/cli:latest \
             --flavour 3b --format text --recurse /data | tee verapdf.txt
           test "$(grep -c '^PASS' verapdf.txt)" -eq "$n"   # every PDF must be reported PASS
           ! grep -q '^FAIL' verapdf.txt
 
-      - name: EN 16931 Schematron (CII)
+      - name: UBL 2.1 XSD
+        run: |
+          curl -fsSL -o ubl.zip https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip
+          unzip -q ubl.zip -d ubl && ls ubl
+          python scripts/check_xsd.py ubl $(find out -name '*.ubl.xml' -o -name '*.peppol.xml')
+
+      - name: EN 16931 Schematron (CII + UBL)
         run: |
           R=ConnectingEurope/eInvoicing-EN16931
-          echo "Release assets:"; gh release view --repo $R --json tagName,assets --jq '.tagName, (.assets[].name)'
-          ASSET=$(gh release view --repo $R --json assets --jq '[.assets[].name | select(test("cii"; "i") and endswith(".zip"))][0]')
-          echo "Using asset: $ASSET"; test -n "$ASSET" && test "$ASSET" != "null"
-          gh release download --repo $R --pattern "$ASSET" --dir schematron
-          unzip -q "schematron/$ASSET" -d schematron/unzipped; find schematron/unzipped -type f | head -30
-          XSLT=$(find schematron/unzipped -iname '*.xslt' -ipath '*cii*' | head -1)
-          echo "Using $XSLT"
-          test -n "$XSLT"
-          python scripts/check_schematron.py "$XSLT" out/*.xml
+          gh release view --repo $R --json tagName,assets --jq '.tagName, (.assets[].name)'
+          for kind in cii ubl; do
+            ASSET=$(gh release view --repo $R --json assets --jq "[.assets[].name | select(test(\"$kind\"; \"i\") and endswith(\".zip\"))][0]")
+            echo "Using asset: $ASSET"; test -n "$ASSET" && test "$ASSET" != "null"
+            gh release download --repo $R --pattern "$ASSET" --dir sch/$kind
+            unzip -q "sch/$kind/$ASSET" -d sch/$kind/x
+            XSLT=$(find sch/$kind/x -iname '*.xslt' -ipath "*$kind*" | head -1); echo "Using $XSLT"; test -n "$XSLT"
+            echo "XSLT_$kind=$XSLT" >> "$GITHUB_ENV"
+          done
+          python scripts/check_schematron.py "$XSLT_cii" $(find out -name '*.xml' ! -name '*.ubl.xml' ! -name '*.peppol.xml')
+          python scripts/check_schematron.py "$XSLT_ubl" $(find out -name '*.ubl.xml' -o -name '*.peppol.xml')
+
+      - name: Peppol BIS Billing 3.0 Schematron (UBL)
+        run: |
+          R=OpenPEPPOL/peppol-bis-invoice-3
+          gh release view --repo $R --json tagName,assets --jq '.tagName, (.assets[].name)'
+          gh release download --repo $R --dir sch/peppol --pattern '*.zip' || true
+          ls -la sch/peppol || true
+          for z in sch/peppol/*.zip; do unzip -q -o "$z" -d sch/peppol/x; done
+          find sch/peppol/x -iname '*.xslt' -o -iname '*.sch' | head -40
+          XSLT=$(find sch/peppol/x -iname 'PEPPOL-EN16931-UBL.xslt' | head -1); echo "Using $XSLT"; test -n "$XSLT"
+          python scripts/check_schematron.py "$XSLT" $(find out -name '*.peppol.xml')

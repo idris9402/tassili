@@ -1,0 +1,31 @@
+{
+  "number": "AV-2026-0007",
+  "type_code": "381",
+  "issue_date": "2026-12-10",
+  "due_date": "2026-12-10",
+  "currency": "EUR",
+  "buyer_reference": "PROJET-ALPHA",
+  "order_reference": "PO-88123",
+  "preceding_invoice": "FA-2026-0201",
+  "payment_iban": "FR7630006000011234567890189",
+  "note": "Avoir partiel : une journée de conseil non réalisée",
+  "exemption_reason": "Autoliquidation - Reverse charge",
+  "exemption_reason_code": "VATEX-EU-AE",
+  "seller": {
+    "name": "Atelier Exemple SARL",
+    "vat_id": "FR11123456782",
+    "address": "12 rue de la République", "postcode": "69002", "city": "Lyon", "country": "FR",
+    "legal_id": "12345678200002", "legal_id_scheme": "0009",
+    "endpoint_id": "12345678200002", "endpoint_scheme": "0009"
+  },
+  "buyer": {
+    "name": "Voorbeeld Klant BV",
+    "vat_id": "BE0123456749",
+    "address": "Rue de la Loi 16", "postcode": "1000", "city": "Bruxelles", "country": "BE",
+    "legal_id": "0123456749", "legal_id_scheme": "0208",
+    "endpoint_id": "0123456749", "endpoint_scheme": "0208"
+  },
+  "lines": [
+    {"description": "Conseil en architecture logicielle (journée annulée)", "quantity": 1, "unit": "DAY", "unit_price": 650, "vat_rate": 0, "vat_category": "AE"}
+  ]
+}

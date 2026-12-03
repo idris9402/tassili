@@ -1,0 +1,26 @@
+{
+  "number": "RE-2026-1187",
+  "issue_date": "2026-12-02",
+  "due_date": "2027-01-01",
+  "currency": "EUR",
+  "buyer_reference": "04011000-12345-34",
+  "payment_terms": "Net 30 days",
+  "payment_iban": "DE89370400440532013000",
+  "seller": {
+    "name": "Beispiel Maschinenbau GmbH",
+    "vat_id": "DE123456789",
+    "address": "Hauptstraße 5", "postcode": "10115", "city": "Berlin", "country": "DE",
+    "endpoint_id": "DE123456789", "endpoint_scheme": "9930"
+  },
+  "buyer": {
+    "name": "Voorbeeld Handel B.V.",
+    "vat_id": "NL123456782B01",
+    "address": "Keizersgracht 100", "postcode": "1015 AA", "city": "Amsterdam", "country": "NL",
+    "endpoint_id": "NL123456782B01", "endpoint_scheme": "9944"
+  },
+  "lines": [
+    {"description": "Ersatzteil A-100", "quantity": 12, "unit_price": 24.9, "vat_rate": 19},
+    {"description": "Wartung vor Ort", "quantity": 3, "unit": "HUR", "unit_price": 85, "vat_rate": 19},
+    {"description": "Fachbuch (ermäßigter Satz)", "quantity": 2, "unit_price": 39.95, "vat_rate": 7}
+  ]
+}
