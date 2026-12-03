@@ -270,6 +270,7 @@ def render_saved_invoice(
         "ubl_xml_base64": base64.b64encode(to_ubl(invoice)).decode("ascii"),
     }
     try:
+        from .pdf import make_facturx
         out["facturx_pdf_base64"] = base64.b64encode(make_facturx(invoice)).decode("ascii")
     except ImportError:
         out["facturx_pdf_base64"] = None
