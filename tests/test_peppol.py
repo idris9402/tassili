@@ -40,3 +40,23 @@ def test_as4_receipt_parser():
     assert receipt.is_receipt
     assert receipt.message_id == "urn:uuid:reply"
     assert receipt.ref_to_message_id == "urn:uuid:req"
+
+
+def test_native_as4_mime_uses_rfc2046_crlf_and_two_parts():
+    from tassili.peppol import build_native_as4_mime
+
+    payload = build_native_as4_mime(b"<soap/>", b"ciphertext")
+    assert b"Content-Type: multipart/related;" in payload
+    assert b"\r\n\r\n" in payload
+    assert payload.count(b"Content-ID:") == 2
+    assert payload.endswith(b"\r\n")
+    assert b"<soap/>" in payload
+    assert b"ciphertext" in payload
+
+
+def test_ap_certificate_id_is_subject_common_name():
+    from tassili.peppol import extract_ap_certificate_id
+    from tests.test_peppol_security import _cert_pair
+
+    cert, _ = _cert_pair()
+    assert extract_ap_certificate_id(cert) == "test-ap"
