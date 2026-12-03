@@ -110,3 +110,100 @@ def render_invoice(
         "cii_xml_base64": base64.b64encode(to_cii(invoice)).decode("ascii"),
         "ubl_xml_base64": base64.b64encode(to_ubl(invoice)).decode("ascii"),
     }
+
+from .store import Store
+
+store = Store()
+
+
+def organization_id_header(request: Request) -> str:
+    organization_id = request.headers.get("X-Organization-ID", "").strip()
+    if not organization_id:
+        raise HTTPException(status_code=400, detail="X-Organization-ID header is required")
+    return organization_id
+
+
+@app.post("/v1/organizations")
+def create_organization(payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
+    name = str(payload.get("name", "")).strip()
+    country = str(payload.get("country", "FR")).strip().upper()
+    owner_email = str(payload.get("owner_email", "")).strip()
+    if not name or not owner_email:
+        raise HTTPException(status_code=422, detail="name and owner_email are required")
+    if len(name) > 200 or len(owner_email) > 320:
+        raise HTTPException(status_code=422, detail="organization fields are too long")
+    return store.create_organization(name, country, owner_email)
+
+
+@app.post("/v1/organizations/users")
+def create_user(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
+    organization_id = organization_id_header(request)
+    email = str(payload.get("email", "")).strip()
+    role = str(payload.get("role", "member")).strip().lower()
+    if not email:
+        raise HTTPException(status_code=422, detail="email is required")
+    try:
+        return store.add_user(organization_id, email, role)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+
+
+@app.post("/v1/customers")
+def create_customer(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
+    organization_id = organization_id_header(request)
+    name = str(payload.get("name", "")).strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="name is required")
+    data = dict(payload)
+    data.pop("name", None)
+    try:
+        return store.create_record("customers", organization_id, name, data, "api-key")
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+
+
+@app.get("/v1/customers")
+def list_customers(request: Request, _: str = Depends(require_api_key)):
+    return store.list_records("customers", organization_id_header(request))
+
+
+@app.post("/v1/products")
+def create_product(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
+    organization_id = organization_id_header(request)
+    name = str(payload.get("name", "")).strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="name is required")
+    data = dict(payload)
+    data.pop("name", None)
+    try:
+        return store.create_record("products", organization_id, name, data, "api-key")
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="organization not found") from exc
+
+
+@app.get("/v1/products")
+def list_products(request: Request, _: str = Depends(require_api_key)):
+    return store.list_records("products", organization_id_header(request))
+
+
+@app.post("/v1/invoices")
+def create_invoice(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
+    organization_id = organization_id_header(request)
+    try:
+        invoice = Invoice.from_dict(payload)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    report = validate(invoice)
+    if not report["ok"]:
+        raise HTTPException(status_code=422, detail=report)
+    try:
+        return store.create_invoice(organization_id, payload, "validated", "api-key")
+    except Exception as exc:
+        raise HTTPException(status_code=409, detail="invoice number already exists or organization not found") from exc
+
+
+@app.get("/v1/invoices")
+def list_invoices(request: Request, _: str = Depends(require_api_key)):
+    return store.list_invoices(organization_id_header(request))
