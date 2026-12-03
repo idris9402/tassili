@@ -10,7 +10,52 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Protocol
 import uuid
+import hashlib
+import base64
 
+
+
+PEPPOL_BILLING_DOCUMENT_TYPE = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+PEPPOL_BILLING_PROCESS = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
+PEPPOL_BILLING_CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0"
+
+@dataclass(frozen=True)
+class PeppolParticipant:
+    scheme: str
+    value: str
+
+    @property
+    def identifier(self) -> str:
+        return f"{self.scheme}:{self.value}"
+
+    @property
+    def sbdh_identifier(self) -> str:
+        return self.identifier
+
+    def dns_hash(self) -> str:
+        digest = hashlib.sha256(self.identifier.lower().encode("utf-8")).digest()
+        return base64.b32encode(digest).decode("ascii").rstrip("=")
+
+@dataclass(frozen=True)
+class PeppolRoute:
+    sender: PeppolParticipant
+    receiver: PeppolParticipant
+    document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE
+    process_id: str = PEPPOL_BILLING_PROCESS
+    customization_id: str = PEPPOL_BILLING_CUSTOMIZATION
+
+    def as_dict(self):
+        return {"sender": self.sender.identifier, "receiver": self.receiver.identifier,
+                "document_type_id": self.document_type_id, "process_id": self.process_id,
+                "customization_id": self.customization_id}
+
+def make_participant(scheme: str, value: str) -> PeppolParticipant:
+    scheme, value = scheme.strip(), value.strip()
+    if not scheme or not value:
+        raise ValueError("participant scheme and value are required")
+    if any(ch.isspace() for ch in scheme + value):
+        raise ValueError("participant identifiers must not contain spaces")
+    return PeppolParticipant(scheme, value)
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
