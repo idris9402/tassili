@@ -213,7 +213,7 @@ class Store:
         password_hash = hash_password(password)
         with self._connect() as db:
             cur = db.execute(
-                "UPDATE users SET password_hash = ?, active = 1 WHERE organization_id = ? AND email = ?",
+                "UPDATE users SET password_hash = ?, active = 1 WHERE organization_id = ? AND email = ? AND password_hash IS NULL",
                 (password_hash, organization_id, email.lower()),
             )
             return cur.rowcount == 1
