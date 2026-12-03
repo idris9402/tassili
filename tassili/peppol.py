@@ -580,7 +580,7 @@ def sign_as4_soap_envelope(soap_envelope: bytes, certificate_pem: bytes, private
     return etree.tostring(signed, encoding="utf-8", xml_declaration=True)
 
 
-def validate_peppol_certificate(certificate_pem: str | bytes, now: datetime | None = None) -> None:
+def validate_peppol_certificate(certificate_pem: str | bytes, now: datetime | None = None, trust_bundle_pem: str | bytes | None = None) -> None:
     """Validate an SMP-provided Peppol AP certificate before encryption use."""
     raw = certificate_pem.encode("ascii") if isinstance(certificate_pem, str) else certificate_pem
     try:
@@ -594,6 +594,38 @@ def validate_peppol_certificate(certificate_pem: str | bytes, now: datetime | No
     now = now or datetime.now(timezone.utc)
     if now < cert.not_valid_before_utc or now >= cert.not_valid_after_utc:
         raise ValueError("SMP endpoint certificate is outside its validity period")
+    if trust_bundle_pem:
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding, ec
+        import re
+        raw_bundle = trust_bundle_pem.encode("ascii") if isinstance(trust_bundle_pem, str) else trust_bundle_pem
+        anchors = []
+        for block in re.findall(rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", raw_bundle, re.S):
+            try:
+                anchors.append(x509.load_pem_x509_certificate(block))
+            except ValueError:
+                continue
+        if not anchors:
+            raise ValueError("Peppol PKI trust bundle contains no certificates")
+        current = cert
+        for _ in range(8):
+            if current.issuer == current.subject and any(current.fingerprint(hashes.SHA256()) == a.fingerprint(hashes.SHA256()) for a in anchors):
+                return
+            issuer = next((a for a in anchors if current.issuer == a.subject), None)
+            if issuer is None:
+                raise ValueError("Peppol certificate is not issued by a trusted OpenPeppol CA")
+            pub = issuer.public_key()
+            try:
+                if pub.__class__.__name__.startswith("RSA"):
+                    pub.verify(current.signature, current.tbs_certificate_bytes, padding.PKCS1v15(), current.signature_hash_algorithm)
+                elif pub.__class__.__name__.startswith("EllipticCurve"):
+                    pub.verify(current.signature, current.tbs_certificate_bytes, ec.ECDSA(current.signature_hash_algorithm))
+                else:
+                    pub.verify(current.signature, current.tbs_certificate_bytes)
+            except Exception as exc:
+                raise ValueError("Peppol certificate signature chain validation failed") from exc
+            current = issuer
+        raise ValueError("Peppol certificate trust chain is too deep")
 
 
 def sign_as4_soap_with_attachment(
@@ -871,3 +903,70 @@ def build_native_as4_mime(
         + payload_part
         + f"--{boundary}--{crlf}".encode("ascii")
     )
+
+class NativeAs4Transport:
+    """Native Peppol AS4 sender using SMP discovery and Peppol PKI."""
+
+    def __init__(self, signing_certificate: str, signing_private_key: str,
+                 pki_trust_bundle: str, *, sml_domain: str | None = None,
+                 country_c1: str | None = None, timeout: float = 30.0):
+        self.signing_certificate = signing_certificate
+        self.signing_private_key = signing_private_key
+        self.pki_trust_bundle = pki_trust_bundle
+        self.sml_domain = sml_domain
+        self.country_c1 = country_c1
+        self.timeout = timeout
+
+    def send(self, *, document: bytes, sender_id: str, receiver_id: str,
+             document_type_id: str, process_id: str) -> DeliveryResult:
+        message_id = "urn:uuid:" + str(uuid.uuid4())
+        try:
+            sender_scheme, sender_value = sender_id.split(":", 1)
+            receiver_scheme, receiver_value = receiver_id.split(":", 1)
+            sender = make_participant(sender_scheme, sender_value)
+            receiver = make_participant(receiver_scheme, receiver_value)
+            route = PeppolRoute(sender=sender, receiver=receiver,
+                                document_type_id=document_type_id, process_id=process_id)
+            with open(self.pki_trust_bundle, "rb") as f:
+                trust = f.read()
+            signing_cert = self.signing_certificate.encode("utf-8")
+            signing_key = self.signing_private_key.encode("utf-8")
+            validate_x509_material(signing_cert, signing_key)
+            validate_peppol_certificate(signing_cert, trust_bundle_pem=trust)
+            smp = PeppolSmpClient(timeout=self.timeout)
+            endpoint = smp.fetch_as4_endpoint(receiver, document_type_id, process_id, self.sml_domain)
+            require_business_level_signature(endpoint)
+            sender_ap_id = extract_ap_certificate_id(signing_cert)
+            receiver_ap_id = extract_ap_certificate_id(endpoint.certificate.encode("utf-8"))
+            sbdh = build_sbdh(document, route, country_c1=self.country_c1)
+            soap = build_as4_soap_envelope(
+                route, payload_content_id="cid:tassili-payload", message_id=message_id,
+                initiator_ap_id=sender_ap_id, responder_ap_id=receiver_ap_id
+            )
+            encrypted = encrypt_as4_attachment(soap, sbdh, endpoint.certificate)
+            signed = sign_as4_soap_with_attachment(
+                encrypted.soap_envelope, encrypted.attachment, signing_cert, signing_key
+            )
+            mime = build_native_as4_mime(signed, encrypted.attachment)
+            if not endpoint.address.lower().startswith("https://"):
+                raise ValueError("Peppol AS4 endpoint must use HTTPS")
+            host = endpoint.address.split("://", 1)[1].split("/", 1)[0]
+            if ":" in host and host.rsplit(":", 1)[1] != "443":
+                raise ValueError("Peppol AS4 endpoint must use TLS port 443")
+            context = build_as4_tls_context()
+            content_type = mime.split(b"\r\n", 2)[1].decode("ascii").split(":", 1)[1].strip()
+            request = Request(endpoint.address, data=mime,
+                              headers={"Content-Type": content_type, "Accept": "application/soap+xml"},
+                              method="POST")
+            with urlopen(request, timeout=self.timeout, context=context) as response:
+                reply = response.read()
+                receipt = parse_as4_receipt(reply)
+                accepted = response.status in {200, 202} and receipt.is_receipt and not receipt.errors
+                return DeliveryResult(
+                    accepted=accepted, message_id=message_id,
+                    status="accepted" if accepted else "rejected",
+                    detail="native Peppol AS4 receipt received" if accepted else "; ".join(receipt.errors),
+                    sent_at=_now(),
+                )
+        except Exception as exc:
+            return DeliveryResult(False, message_id, "failed", str(exc), _now())
