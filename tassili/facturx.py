@@ -84,24 +84,28 @@ def validate_facturx(
             f"Unsupported or missing Factur-X profile: {inspection.profile!r}",
         ))
 
-    if inspection.profile == "EN 16931":
-        findings.append(Finding(
-            "FACTURX-PROFILE-CII",
-            "Factur-X EN 16931 profile requires CII validation against the official EN 16931 artefacts",
-            "WARNING" if (cii_xsd or cii_cen_xslt) else "ERROR",
-        ))
+    semantic_required = inspection.profile in {"EN 16931", "EXTENDED"}
 
     xml = extract_xml(pdf_bytes)
     if xml is None:
         findings.append(Finding("FACTURX-XML-MISSING", "Unable to read embedded XML"))
         return ValidationReport(False, findings, ["FACTURX-PACKAGE"], complete=False)
 
-    if not cii_xsd and not cii_cen_xslt:
+    if not cii_xsd:
         findings.append(Finding(
-            "CII-VALIDATION-NOT-RUN",
-            "Official CII validation artefacts were not supplied",
+            "CII-XSD-NOT-RUN",
+            "Official CII XSD artefact was not supplied",
             "WARNING",
         ))
+
+    if semantic_required and not cii_cen_xslt:
+        findings.append(Finding(
+            "FACTURX-CII-SEMANTIC-NOT-RUN",
+            f"Factur-X {inspection.profile} profile requires the official EN 16931 CII Schematron artefact",
+            "ERROR",
+        ))
+
+    if not cii_xsd and not cii_cen_xslt:
         valid = not any(f.severity == "ERROR" for f in findings)
         return ValidationReport(valid, findings, ["FACTURX-PACKAGE", "CII-XML"], complete=False)
 
