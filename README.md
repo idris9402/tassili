@@ -71,6 +71,8 @@ Endpoints Cloud MVP :
 - GET/POST /v1/customers
 - GET/POST /v1/products
 - GET/POST /v1/invoices
+- POST/GET /v1/documents — document archive and retrieval
+- GET /v1/audit-log — organization audit trail
 - POST /v1/invoices/validate
 - POST /v1/invoices/render
 
@@ -134,7 +136,8 @@ La génération PDF est distincte de la validation de conformité. Un PDF produi
 - [x] Interface web Tassili Cloud MVP
 - [x] Gestion clients / produits / factures MVP
 - [x] PostgreSQL backend
-- [ ] Stockage documentaire / archivage
+- [x] Stockage documentaire / archivage
+- [x] Audit trail consultable
 - [ ] Réception et archivage
 - [ ] Intégration avec un opérateur de transmission autorisé
 - [ ] Tests de conformité externes avant toute revendication de certification
