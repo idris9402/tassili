@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 PEPPOL_BILLING_DOCUMENT_TYPE = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 PEPPOL_BILLING_PROCESS = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 PEPPOL_BILLING_CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0"
+PEPPOL_AS4_TRANSPORT_PROFILE = "peppol-transport-as4-v2_0"
 
 @dataclass(frozen=True)
 class PeppolParticipant:
@@ -52,13 +53,26 @@ class PeppolRoute:
                 "document_type_id": self.document_type_id, "process_id": self.process_id,
                 "customization_id": self.customization_id}
 
+def validate_participant(participant: PeppolParticipant) -> None:
+    if not participant.scheme or not participant.value:
+        raise ValueError("participant scheme and value are required")
+    if any(ch.isspace() for ch in participant.scheme + participant.value):
+        raise ValueError("participant identifiers must not contain spaces")
+    if participant.scheme == "0088":
+        from .validate import gln_ok
+        if not gln_ok(participant.value):
+            raise ValueError("scheme 0088 requires a valid 13-digit GLN")
+
+
 def make_participant(scheme: str, value: str) -> PeppolParticipant:
     scheme, value = scheme.strip(), value.strip()
     if not scheme or not value:
         raise ValueError("participant scheme and value are required")
     if any(ch.isspace() for ch in scheme + value):
         raise ValueError("participant identifiers must not contain spaces")
-    return PeppolParticipant(scheme, value)
+    participant = PeppolParticipant(scheme, value)
+    validate_participant(participant)
+    return participant
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
