@@ -12,7 +12,7 @@ from .peppol import (
     DeliveryResult, DryRunPeppolTransport, HttpPeppolTransport,
     PeppolParticipant, PeppolRoute, PeppolEndpoint, PeppolSmpClient,
     PeppolSmpLookupError, make_participant, lookup_smp_base_url,
-    build_smp_service_url, parse_smp_service_metadata, endpoint_is_active, sign_as4_soap_envelope, validate_x509_material, PeppolSecurityMaterial,
+    build_smp_service_url, parse_smp_service_metadata, endpoint_is_active, sign_as4_soap_envelope, validate_x509_material, validate_peppol_certificate, PeppolSecurityMaterial,
 )
 
 __all__ = [
@@ -24,7 +24,7 @@ __all__ = [
     "FacturXInspection", "inspect_facturx", "validate_facturx",
     "DeliveryResult", "DryRunPeppolTransport", "HttpPeppolTransport", "PeppolParticipant", "PeppolRoute", "PeppolEndpoint",
     "PeppolSmpClient", "PeppolSmpLookupError", "make_participant",
-    "lookup_smp_base_url", "build_smp_service_url", "parse_smp_service_metadata", "endpoint_is_active", "sign_as4_soap_envelope", "validate_x509_material", "PeppolSecurityMaterial",
+    "lookup_smp_base_url", "build_smp_service_url", "parse_smp_service_metadata", "endpoint_is_active", "sign_as4_soap_envelope", "validate_x509_material", "validate_peppol_certificate", "PeppolSecurityMaterial",
 ]
 __version__ = "0.1.0"
 
