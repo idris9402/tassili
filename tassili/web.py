@@ -35,10 +35,14 @@ button.secondary{background:#e9eef5;color:#172033}.actions{display:flex;gap:8px;
 <section class="card" style="margin-top:16px">
 <h2>Workspace</h2>
 <div class="row">
-<div class="field"><label>API key</label><input id="key" type="password" autocomplete="off"></div>
-<div class="field"><label>Organization ID</label><input id="org" autocomplete="off"></div>
+<div class="field"><label>Email</label><input id="email" type="email" autocomplete="username"></div>
+<div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password"></div>
 </div>
-<div class="actions"><button onclick="load()">Load workspace</button><button class="secondary" onclick="newInvoice()">New invoice</button></div>
+<div class="row">
+<div class="field"><label>Organization ID</label><input id="org" autocomplete="off"></div>
+<div class="field"><label>API key (bootstrap/service)</label><input id="key" type="password" autocomplete="off"></div>
+</div>
+<div class="actions"><button onclick="login()">Login</button><button class="secondary" onclick="logout()">Logout</button><button class="secondary" onclick="load()">Load workspace</button><button class="secondary" onclick="newInvoice()">New invoice</button></div>
 <div id="status" class="muted"></div>
 </section>
 
@@ -99,9 +103,25 @@ button.secondary{background:#e9eef5;color:#172033}.actions{display:flex;gap:8px;
 </section>
 </main>
 <script>
-let currentId=null;
-function headers(){return {'X-API-Key':document.getElementById('key').value.trim(),'X-Organization-ID':document.getElementById('org').value.trim(),'Content-Type':'application/json'}}
-function validAuth(){return document.getElementById('key').value.trim()&&document.getElementById('org').value.trim()}
+let currentId=null, accessToken=null;
+function headers(){
+ const h={'X-Organization-ID':document.getElementById('org').value.trim(),'Content-Type':'application/json'};
+ if(accessToken) h['Authorization']='Bearer '+accessToken;
+ else if(document.getElementById('key').value.trim()) h['X-API-Key']=document.getElementById('key').value.trim();
+ return h;
+}
+function validAuth(){return (accessToken||document.getElementById('key').value.trim())&&document.getElementById('org').value.trim()}
+function login(){
+ const email=document.getElementById('email').value.trim(), password=document.getElementById('password').value;
+ fetch('/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})})
+ .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.detail||'Login failed');return d})
+ .then(d=>{accessToken=d.access_token;document.getElementById('org').value=d.user.organization_id;document.getElementById('password').value='';setStatus('Logged in as '+d.user.email+'.');load()})
+ .catch(e=>setStatus(e.message));
+}
+function logout(){
+ if(accessToken) fetch('/v1/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+accessToken}}).catch(()=>{});
+ accessToken=null;setStatus('Logged out.');
+}
 function setStatus(x){document.getElementById('status').textContent=x}
 function today(){return new Date().toISOString().slice(0,10)}
 function newInvoice(){currentId=null;document.getElementById('number').value='INV-'+Date.now();document.getElementById('issue_date').value=today();document.getElementById('invoiceResult').textContent='New draft.'}
