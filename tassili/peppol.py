@@ -437,6 +437,10 @@ class PeppolSmpClient:
                 xml_bytes = response.read()
         except Exception as exc:
             raise PeppolSmpLookupError(f"SMP metadata request failed: {url}") from exc
+        trusted_ca = os.environ.get("TASSILI_PEPPOL_SMP_TRUST_BUNDLE")
+        if trusted_ca:
+            with open(trusted_ca, "rb") as trust_file:
+                verify_smp_metadata_signature(xml_bytes, trust_file.read())
         return parse_smp_service_metadata(xml_bytes, process_id, document_type_id)
 
 
