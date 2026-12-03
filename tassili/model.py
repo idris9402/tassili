@@ -16,6 +16,7 @@ def money(x) -> Decimal:
 class Party:
     name: str
     siren: Optional[str] = None
+    siret: Optional[str] = None
     vat_id: Optional[str] = None
     address: str = ""
     postcode: str = ""
