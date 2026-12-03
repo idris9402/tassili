@@ -255,6 +255,30 @@ def build_as4_mime_package(
     )
 
 
+def verify_smp_metadata_signature(
+    xml_bytes: bytes,
+    trusted_ca_pem: str | bytes,
+) -> None:
+    """Verify an SMP XML signature against an explicitly supplied trust anchor.
+
+    Production callers must provide the current OpenPeppol trust bundle. The
+    function deliberately fails closed when no trust material is supplied.
+    """
+    if not trusted_ca_pem:
+        raise ValueError("SMP signature verification requires a trusted CA bundle")
+    try:
+        from signxml import XMLVerifier
+    except ImportError as exc:
+        raise RuntimeError("SMP signature verification requires signxml") from exc
+    try:
+        XMLVerifier().verify(
+            xml_bytes,
+            x509_cert=trusted_ca_pem.encode("ascii") if isinstance(trusted_ca_pem, str) else trusted_ca_pem,
+        )
+    except Exception as exc:
+        raise ValueError("SMP XML signature verification failed") from exc
+
+
 class PeppolSmpLookupError(RuntimeError):
     pass
 
