@@ -537,3 +537,19 @@ def sign_as4_soap_envelope(soap_envelope: bytes, certificate_pem: bytes, private
         parent.remove(signature)
         security.append(signature)
     return etree.tostring(signed, encoding="utf-8", xml_declaration=True)
+
+
+def validate_peppol_certificate(certificate_pem: str | bytes, now: datetime | None = None) -> None:
+    """Validate an SMP-provided Peppol AP certificate before encryption use."""
+    raw = certificate_pem.encode("ascii") if isinstance(certificate_pem, str) else certificate_pem
+    try:
+        from cryptography import x509
+    except ImportError as exc:
+        raise RuntimeError("Peppol certificate validation requires the 'peppol' optional dependencies") from exc
+    try:
+        cert = x509.load_pem_x509_certificate(raw)
+    except ValueError as exc:
+        raise ValueError("SMP endpoint certificate is not valid PEM X.509") from exc
+    now = now or datetime.now(timezone.utc)
+    if now < cert.not_valid_before_utc or now >= cert.not_valid_after_utc:
+        raise ValueError("SMP endpoint certificate is outside its validity period")
