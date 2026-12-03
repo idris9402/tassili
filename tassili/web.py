@@ -76,6 +76,25 @@ button.secondary{background:#e9eef5;color:#172033}.actions{display:flex;gap:8px;
 </section>
 
 <section class="card" style="margin-top:16px">
+<h2>Customers & products</h2>
+<div class="row">
+<div>
+<h3>Customer</h3>
+<div class="field"><label>Name</label><input id="customer_name"></div>
+<div class="field"><label>VAT ID</label><input id="customer_vat"></div>
+<button onclick="saveCustomer()">Add customer</button>
+</div>
+<div>
+<h3>Product</h3>
+<div class="field"><label>Name</label><input id="product_name"></div>
+<div class="field"><label>Unit price</label><input id="product_price" type="number" step="0.01" value="0"></div>
+<button onclick="saveProduct()">Add product</button>
+</div>
+</div>
+<pre id="masterResult" class="muted"></pre>
+</section>
+
+<section class="card" style="margin-top:16px">
 <h2>Recent invoices</h2><div id="invoiceList" class="muted">Load a workspace to see invoices.</div>
 </section>
 </main>
@@ -117,6 +136,20 @@ async function openInvoice(id){
  const l=d.lines[0];if(l){document.getElementById('description').value=l.description;document.getElementById('quantity').value=l.quantity;document.getElementById('unit_price').value=l.unit_price;document.getElementById('vat_rate').value=l.vat_rate}
  document.getElementById('buyer_reference').value=d.buyer_reference||'';document.getElementById('order_reference').value=d.order_reference||'';
  setStatus('Invoice '+d.number+' loaded.');
+}
+async function saveCustomer(){
+ if(!validAuth()){setStatus('Connect the workspace first.');return}
+ const body={name:document.getElementById('customer_name').value.trim(),vat_id:document.getElementById('customer_vat').value.trim()||null};
+ const r=await fetch('/v1/customers',{method:'POST',headers:headers(),body:JSON.stringify(body)}),d=await r.json();
+ document.getElementById('masterResult').textContent=JSON.stringify(d,null,2);
+ if(r.ok){document.getElementById('customer_name').value='';document.getElementById('customer_vat').value='';load()}
+}
+async function saveProduct(){
+ if(!validAuth()){setStatus('Connect the workspace first.');return}
+ const body={name:document.getElementById('product_name').value.trim(),unit_price:document.getElementById('product_price').value};
+ const r=await fetch('/v1/products',{method:'POST',headers:headers(),body:JSON.stringify(body)}),d=await r.json();
+ document.getElementById('masterResult').textContent=JSON.stringify(d,null,2);
+ if(r.ok){document.getElementById('product_name').value='';load()}
 }
 async function saveInvoice(){
  if(!validAuth()){setStatus('Connect the workspace first.');return}
