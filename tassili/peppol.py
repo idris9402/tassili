@@ -155,6 +155,8 @@ def build_as4_soap_envelope(
     route: PeppolRoute,
     payload_content_id: str = "cid:tassili-payload",
     message_id: str | None = None,
+    initiator_ap_id: str | None = None,
+    responder_ap_id: str | None = None,
 ) -> bytes:
     """Build the unsigned/unencrypted ebMS3 SOAP header for a Peppol AS4 message.
 
