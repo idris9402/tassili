@@ -15,7 +15,7 @@ def test_peppol_sbdh_and_as4_mime_use_sbdh_payload():
     receiver = make_participant("0088", "9876543210982")
     route = PeppolRoute(sender=sender, receiver=receiver)
     document = b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>'
-    sbdh = build_sbdh(document, route, instance_identifier="urn:test:1")
+    sbdh = build_sbdh(document, route, instance_identifier="urn:test:1", country_c1="FR")
     soap = build_as4_soap_envelope(route)
     package = build_as4_mime_package(soap, sbdh, document, boundary="test-boundary")
     assert b"StandardBusinessDocument" in package.body
@@ -69,7 +69,7 @@ def test_sbdh_uses_peppol_identifier_policy():
     sender = make_participant("0088", "9876543210982")
     receiver = make_participant("0088", "9876543210982")
     route = PeppolRoute(sender=sender, receiver=receiver)
-    xml = ET.fromstring(build_sbdh(b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>', route, "urn:test:message"))
+    xml = ET.fromstring(build_sbdh(b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>', route, "urn:test:message", "FR"))
     ns = {"s": "http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader"}
     assert xml.findtext(".//s:Sender/s:Identifier", namespaces=ns) == "0088:9876543210982"
     assert xml.find(".//s:Sender/s:Identifier", ns).attrib["Authority"] == "iso6523-actorid-upis"
@@ -87,3 +87,33 @@ def test_smp_signature_verification_fails_closed_without_trust():
 
     with pytest.raises(ValueError, match="trusted CA bundle"):
         verify_smp_metadata_signature(b"<root/>", b"")
+
+def test_sbdh_2026_required_header_fields():
+    from tassili.peppol import build_sbdh
+    import xml.etree.ElementTree as ET
+    sender = make_participant("0088", "9876543210982")
+    receiver = make_participant("0088", "9876543210982")
+    route = PeppolRoute(sender=sender, receiver=receiver)
+    xml = ET.fromstring(build_sbdh(
+        b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>',
+        route, "urn:test:sbdh", "FR"
+    ))
+    ns = {"s": "http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader"}
+    header = xml.find("s:StandardBusinessDocumentHeader", ns)
+    assert header is not None
+    assert header.findtext("s:HeaderVersion", namespaces=ns) == "1.0"
+    assert header.find("s:DocumentIdentification/s:CreationDateAndTime", ns) is not None
+    assert header.findtext("s:DocumentIdentification/s:Type", namespaces=ns) == "Invoice"
+    assert header.findtext("s:BusinessScope/s:Scope[3]/s:Type", namespaces=ns) == "COUNTRY_C1"
+    assert header.findtext("s:BusinessScope/s:Scope[3]/s:InstanceIdentifier", namespaces=ns) == "FR"
+
+
+def test_as4_party_ids_are_access_point_ids():
+    sender = make_participant("0088", "9876543210982")
+    receiver = make_participant("0088", "9876543210982")
+    route = PeppolRoute(sender=sender, receiver=receiver)
+    soap = build_as4_soap_envelope(
+        route, initiator_ap_id="POP-SENDER", responder_ap_id="POP-RECEIVER"
+    )
+    assert b'PartyId type="urn:fdc:peppol.eu:2017:identifiers:ap">POP-SENDER' in soap
+    assert b'PartyId type="urn:fdc:peppol.eu:2017:identifiers:ap">POP-RECEIVER' in soap
