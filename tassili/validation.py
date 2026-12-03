@@ -135,6 +135,13 @@ def _validate_xml_document(
     complete = True
 
     if xsd:
+        if not Path(xsd).is_file():
+            findings.append(Finding(
+                f"{syntax_stage}-ARTEFACT",
+                f"XSD artefact not found: {xsd}",
+                "ERROR",
+            ))
+            return ValidationReport(False, findings, stages, complete=False)
         finding = _xsd_validate(xml, xsd)
         stages.append(syntax_stage)
         if finding:
@@ -145,6 +152,13 @@ def _validate_xml_document(
         findings.append(Finding(f"{syntax_stage}-NOT-RUN", "XSD artefact not supplied", "WARNING"))
 
     if cen_xslt:
+        if not Path(cen_xslt).is_file():
+            findings.append(Finding(
+                f"{semantic_stage}-ARTEFACT",
+                f"EN 16931 Schematron artefact not found: {cen_xslt}",
+                "ERROR",
+            ))
+            return ValidationReport(False, findings, stages, complete=False)
         findings.extend(_svrl_findings(_saxon_transform(xml, cen_xslt)))
         stages.append(semantic_stage)
         if any(f.severity == "ERROR" for f in findings):
@@ -154,6 +168,13 @@ def _validate_xml_document(
         findings.append(Finding(f"{semantic_stage}-NOT-RUN", "EN 16931 Schematron artefact not supplied", "WARNING"))
 
     if peppol_xslt:
+        if not Path(peppol_xslt).is_file():
+            findings.append(Finding(
+                f"{network_stage}-ARTEFACT",
+                f"Peppol Schematron artefact not found: {peppol_xslt}",
+                "ERROR",
+            ))
+            return ValidationReport(False, findings, stages, complete=False)
         findings.extend(_svrl_findings(_saxon_transform(xml, peppol_xslt)))
         stages.append(network_stage)
     else:
