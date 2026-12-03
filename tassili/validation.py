@@ -48,7 +48,7 @@ def _local_name(tag: str) -> str:
 
 def _parse_xml(xml: bytes):
     try:
-        return ET.fromstring(xml)
+        return ET.fromstring(xml), None
     except ET.ParseError as exc:
         return None, Finding("XML-PARSE", str(exc))
 
