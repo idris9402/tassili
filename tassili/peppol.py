@@ -796,3 +796,32 @@ def require_business_level_signature(endpoint: "PeppolEndpoint") -> None:
             "The discovered Peppol endpoint requires a business-level signature; "
             "Tassili does not yet implement that business signature profile."
         )
+
+
+def build_native_as4_mime(
+    signed_soap: bytes,
+    encrypted_payload: bytes,
+    content_id: str = "<tassili-payload>",
+    action: str = "http://docs.oasis-open.org/ebxml-msg/as4/200902/action",
+) -> bytes:
+    """Build an AS4 SwA multipart message with explicit root/action metadata."""
+    boundary = "----tassili-" + uuid.uuid4().hex
+    headers = (
+        f'MIME-Version: 1.0\\r\\n'
+        f'Content-Type: multipart/related; type="application/soap+xml"; '
+        f'start="<tassili-soap>"; boundary="{boundary}"\\r\\n'
+        f'\\r\\n'
+    )
+    soap_part = (
+        f"--{boundary}\\r\\n"
+        'Content-Type: application/soap+xml; charset=UTF-8; action="' + action + '"\\r\\n'
+        'Content-ID: <tassili-soap>\\r\\n'
+        '\\r\\n'
+    ).encode() + signed_soap + b"\\r\\n"
+    payload_part = (
+        f"--{boundary}\\r\\n"
+        'Content-Type: application/octet-stream\\r\\n'
+        'Content-ID: ' + content_id + '\\r\\n'
+        '\\r\\n'
+    ).encode() + encrypted_payload + b"\\r\\n"
+    return headers.encode() + soap_part + payload_part + f"--{boundary}--\\r\\n".encode()
