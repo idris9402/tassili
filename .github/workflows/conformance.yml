@@ -13,6 +13,8 @@ on:
       - "tassili/ubl.py"
       - "tassili/model.py"
       - "tassili/validation.py"
+      - "tassili/peppol.py"
+      - "tests/**"
       - "scripts/**"
       - "examples/peppol.json"
       - ".github/workflows/conformance.yml"
