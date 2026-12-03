@@ -1,10 +1,7 @@
-"""Optional HTTP API for Tassili Cloud MVP.
+"""HTTP API for Tassili Cloud.
 
-Install with: pip install 'tassili[api]'
-Run with: uvicorn tassili.api:app --host 0.0.0.0 --port 8000
-
-The API deliberately performs document validation and generation only. It does
-not claim to be a Peppol Access Point or French approved platform.
+Supports both the existing server-to-server X-API-Key and real user sessions
+using Authorization: Bearer <token>. Passwords are never stored in plaintext.
 """
 from __future__ import annotations
 
@@ -16,22 +13,27 @@ from typing import Any, Dict, Optional
 
 try:
     from fastapi import Depends, FastAPI, HTTPException, Request
-    from fastapi.security import APIKeyHeader
+    from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 except ImportError as exc:  # pragma: no cover
     raise RuntimeError("Install the API extra: pip install 'tassili[api]'") from exc
 
 from .cii import to_cii
 from .model import Invoice
+from .store import Store
 from .ubl import to_ubl
 from .validate import validate
+from .web import dashboard_html
 
 MAX_BODY_SIZE = int(os.getenv("TASSILI_MAX_BODY_SIZE", str(1024 * 1024)))
 API_KEY = os.getenv("TASSILI_API_KEY", "")
+store = Store()
+
 api_key_header = APIKeyHeader(
     name="X-API-Key",
     auto_error=False,
-    description="Tassili API key configured with TASSILI_API_KEY.",
+    description="Optional server-to-server key configured with TASSILI_API_KEY.",
 )
+bearer = HTTPBearer(auto_error=False, description="Tassili user session bearer token.")
 
 
 def _api_key_valid(candidate: Optional[str]) -> bool:
@@ -45,13 +47,52 @@ def _api_key_valid(candidate: Optional[str]) -> bool:
 
 def require_api_key(candidate: Optional[str] = Depends(api_key_header)) -> str:
     if not API_KEY:
-        raise HTTPException(
-            status_code=503,
-            detail="API authentication is not configured; set TASSILI_API_KEY",
-        )
+        raise HTTPException(status_code=503, detail="API authentication is not configured")
     if not _api_key_valid(candidate):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
     return candidate or ""
+
+
+def require_identity(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer),
+    api_key: Optional[str] = Depends(api_key_header),
+) -> Dict[str, Any]:
+    if credentials and credentials.scheme.lower() == "bearer":
+        user = store.get_session_user(credentials.credentials)
+        if user:
+            user["_auth"] = "session"
+            return user
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    if _api_key_valid(api_key):
+        return {"_auth": "api-key", "email": "api-key"}
+    if credentials or api_key:
+        raise HTTPException(status_code=401, detail="Invalid authentication")
+    if API_KEY:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    raise HTTPException(status_code=503, detail="Authentication is not configured")
+
+
+def organization_id_header(request: Request) -> str:
+    organization_id = request.headers.get("X-Organization-ID", "").strip()
+    if not organization_id:
+        raise HTTPException(status_code=400, detail="X-Organization-ID header is required")
+    return organization_id
+
+
+def require_org_access(
+    request: Request,
+    identity: Dict[str, Any] = Depends(require_identity),
+) -> Dict[str, Any]:
+    organization_id = organization_id_header(request)
+    if identity.get("_auth") == "session" and identity.get("organization_id") != organization_id:
+        raise HTTPException(status_code=403, detail="User is not a member of this organization")
+    identity["_organization_id"] = organization_id
+    return identity
+
+
+def require_admin(identity: Dict[str, Any]) -> None:
+    if identity.get("_auth") == "session" and identity.get("role") not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
 
 
 app = FastAPI(
@@ -65,7 +106,8 @@ app = FastAPI(
 async def enforce_body_limit(request: Request, call_next):
     content_length = request.headers.get("content-length")
     if content_length and int(content_length) > MAX_BODY_SIZE:
-        raise HTTPException(status_code=413, detail="Request body too large")
+        from starlette.responses import PlainTextResponse
+        return PlainTextResponse("Request body too large", status_code=413)
     return await call_next(request)
 
 
@@ -74,6 +116,7 @@ async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
@@ -86,29 +129,53 @@ def health() -> Dict[str, str]:
         return {"status": "degraded", "service": "tassili", "database": "unavailable"}
 
 
+@app.post("/v1/auth/login")
+def login(payload: Dict[str, Any]) -> Dict[str, Any]:
+    email = str(payload.get("email", "")).strip().lower()
+    password = str(payload.get("password", ""))
+    if not email or not password:
+        raise HTTPException(status_code=422, detail="email and password are required")
+    user = store.authenticate_user(email, password)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    token = store.create_session(user["id"])
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": user,
+        "expires_in_days": int(os.getenv("TASSILI_SESSION_TTL_DAYS", "14")),
+    }
+
+
+@app.post("/v1/auth/logout")
+def logout(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer),
+) -> Dict[str, str]:
+    if credentials and credentials.scheme.lower() == "bearer":
+        store.revoke_session(credentials.credentials)
+    return {"status": "ok"}
+
+
+@app.get("/v1/auth/me")
+def me(identity: Dict[str, Any] = Depends(require_identity)) -> Dict[str, Any]:
+    return {k: v for k, v in identity.items() if not k.startswith("_")}
+
+
 @app.post("/v1/invoices/validate")
-def validate_invoice(
-    payload: Dict[str, Any],
-    _: str = Depends(require_api_key),
-) -> Dict[str, Any]:
+def validate_invoice(payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
     try:
         invoice = Invoice.from_dict(payload)
     except Exception as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     report = validate(invoice)
     return {
-        "valid": report["ok"],
-        "errors": report["errors"],
-        "warnings": report["warnings"],
-        "invoice_number": invoice.number,
+        "valid": report["ok"], "errors": report["errors"],
+        "warnings": report["warnings"], "invoice_number": invoice.number,
     }
 
 
 @app.post("/v1/invoices/render")
-def render_invoice(
-    payload: Dict[str, Any],
-    _: str = Depends(require_api_key),
-) -> Dict[str, Any]:
+def render_invoice(payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
     try:
         invoice = Invoice.from_dict(payload)
     except Exception as exc:
@@ -122,87 +189,96 @@ def render_invoice(
         "ubl_xml_base64": base64.b64encode(to_ubl(invoice)).decode("ascii"),
     }
 
-from .store import Store
-from .web import dashboard_html
-
-store = Store()
-
-
-def organization_id_header(request: Request) -> str:
-    organization_id = request.headers.get("X-Organization-ID", "").strip()
-    if not organization_id:
-        raise HTTPException(status_code=400, detail="X-Organization-ID header is required")
-    return organization_id
-
 
 @app.post("/v1/organizations")
 def create_organization(payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
     name = str(payload.get("name", "")).strip()
     country = str(payload.get("country", "FR")).strip().upper()
-    owner_email = str(payload.get("owner_email", "")).strip()
-    if not name or not owner_email:
-        raise HTTPException(status_code=422, detail="name and owner_email are required")
+    owner_email = str(payload.get("owner_email", "")).strip().lower()
+    owner_password = str(payload.get("owner_password", ""))
+    if not name or not owner_email or not owner_password:
+        raise HTTPException(status_code=422, detail="name, owner_email and owner_password are required")
     if len(name) > 200 or len(owner_email) > 320:
         raise HTTPException(status_code=422, detail="organization fields are too long")
-    return store.create_organization(name, country, owner_email)
+    try:
+        return store.create_organization(name, country, owner_email, owner_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/v1/organizations/users")
-def create_user(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
-    organization_id = organization_id_header(request)
-    email = str(payload.get("email", "")).strip()
+def create_user(
+    request: Request,
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    require_admin(identity)
+    email = str(payload.get("email", "")).strip().lower()
     role = str(payload.get("role", "member")).strip().lower()
-    if not email:
-        raise HTTPException(status_code=422, detail="email is required")
+    password = str(payload.get("password", ""))
+    if not email or not password:
+        raise HTTPException(status_code=422, detail="email and password are required")
     try:
-        return store.add_user(organization_id, email, role)
+        return store.add_user(identity["_organization_id"], email, role, password)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=404, detail="organization not found") from exc
+        raise HTTPException(status_code=409, detail="user already exists") from exc
 
 
 @app.post("/v1/customers")
-def create_customer(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
-    organization_id = organization_id_header(request)
+def create_customer(
+    request: Request,
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    organization_id = identity["_organization_id"]
     name = str(payload.get("name", "")).strip()
     if not name:
         raise HTTPException(status_code=422, detail="name is required")
     data = dict(payload)
     data.pop("name", None)
     try:
-        return store.create_record("customers", organization_id, name, data, "api-key")
+        return store.create_record("customers", organization_id, name, data, identity.get("email", "user"))
     except Exception as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
 
 
 @app.get("/v1/customers")
-def list_customers(request: Request, _: str = Depends(require_api_key)):
-    return store.list_records("customers", organization_id_header(request))
+def list_customers(identity: Dict[str, Any] = Depends(require_org_access)):
+    return store.list_records("customers", identity["_organization_id"])
 
 
 @app.post("/v1/products")
-def create_product(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
-    organization_id = organization_id_header(request)
+def create_product(
+    request: Request,
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    organization_id = identity["_organization_id"]
     name = str(payload.get("name", "")).strip()
     if not name:
         raise HTTPException(status_code=422, detail="name is required")
     data = dict(payload)
     data.pop("name", None)
     try:
-        return store.create_record("products", organization_id, name, data, "api-key")
+        return store.create_record("products", organization_id, name, data, identity.get("email", "user"))
     except Exception as exc:
         raise HTTPException(status_code=404, detail="organization not found") from exc
 
 
 @app.get("/v1/products")
-def list_products(request: Request, _: str = Depends(require_api_key)):
-    return store.list_records("products", organization_id_header(request))
+def list_products(identity: Dict[str, Any] = Depends(require_org_access)):
+    return store.list_records("products", identity["_organization_id"])
 
 
 @app.post("/v1/invoices")
-def create_invoice(request: Request, payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, Any]:
-    organization_id = organization_id_header(request)
+def create_invoice(
+    request: Request,
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    organization_id = identity["_organization_id"]
     try:
         invoice = Invoice.from_dict(payload)
     except Exception as exc:
@@ -210,20 +286,20 @@ def create_invoice(request: Request, payload: Dict[str, Any], _: str = Depends(r
     report = validate(invoice)
     status = "validated" if report["ok"] else "draft"
     try:
-        saved = store.create_invoice(organization_id, payload, status, "api-key")
+        saved = store.create_invoice(organization_id, payload, status, identity.get("email", "user"))
         return {**saved, "validation": report}
     except Exception as exc:
         raise HTTPException(status_code=409, detail="invoice number already exists or organization not found") from exc
 
 
 @app.get("/v1/invoices")
-def list_invoices(request: Request, _: str = Depends(require_api_key)):
-    return store.list_invoices(organization_id_header(request))
+def list_invoices(identity: Dict[str, Any] = Depends(require_org_access)):
+    return store.list_invoices(identity["_organization_id"])
 
 
 @app.get("/v1/invoices/{invoice_id}")
-def get_invoice(request: Request, invoice_id: str, _: str = Depends(require_api_key)):
-    item = store.get_invoice(organization_id_header(request), invoice_id)
+def get_invoice(invoice_id: str, identity: Dict[str, Any] = Depends(require_org_access)):
+    item = store.get_invoice(identity["_organization_id"], invoice_id)
     if item is None:
         raise HTTPException(status_code=404, detail="invoice not found")
     return item
@@ -231,12 +307,10 @@ def get_invoice(request: Request, invoice_id: str, _: str = Depends(require_api_
 
 @app.put("/v1/invoices/{invoice_id}")
 def update_invoice(
-    request: Request,
     invoice_id: str,
     payload: Dict[str, Any],
-    _: str = Depends(require_api_key),
+    identity: Dict[str, Any] = Depends(require_org_access),
 ) -> Dict[str, Any]:
-    organization_id = organization_id_header(request)
     try:
         invoice = Invoice.from_dict(payload)
     except Exception as exc:
@@ -244,7 +318,9 @@ def update_invoice(
     report = validate(invoice)
     status = "validated" if report["ok"] else "draft"
     try:
-        saved = store.update_invoice(organization_id, invoice_id, payload, status, "api-key")
+        saved = store.update_invoice(
+            identity["_organization_id"], invoice_id, payload, status, identity.get("email", "user")
+        )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if saved is None:
@@ -254,11 +330,10 @@ def update_invoice(
 
 @app.post("/v1/invoices/{invoice_id}/render")
 def render_saved_invoice(
-    request: Request,
     invoice_id: str,
-    _: str = Depends(require_api_key),
+    identity: Dict[str, Any] = Depends(require_org_access),
 ) -> Dict[str, Any]:
-    item = store.get_invoice(organization_id_header(request), invoice_id)
+    item = store.get_invoice(identity["_organization_id"], invoice_id)
     if item is None:
         raise HTTPException(status_code=404, detail="invoice not found")
     try:
