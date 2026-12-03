@@ -95,3 +95,20 @@ def test_render_archives_generated_documents(tmp_path, monkeypatch):
     assert rendered.status_code == 200
     docs = api.store.list_documents(org["id"], invoice_id)
     assert {d["document_type"] for d in docs} >= {"cii", "ubl"}
+
+
+def test_invoice_status_transitions(tmp_path):
+    store = Store(str(tmp_path / "status.db"))
+    org = store.create_organization("Status Demo", "FR", "owner@example.test", "correct horse battery")
+    inv = {"number": "LIFE-1", "profile": "eu"}
+    created = store.create_invoice(org["id"], inv, "draft", "owner@example.test")
+    invoice_id = created["id"]
+    assert store.transition_invoice(org["id"], invoice_id, "validated", "owner@example.test")["status"] == "validated"
+    assert store.transition_invoice(org["id"], invoice_id, "rendered", "owner@example.test")["status"] == "rendered"
+    assert store.transition_invoice(org["id"], invoice_id, "archived", "owner@example.test")["status"] == "archived"
+    assert store.transition_invoice(org["id"], invoice_id, "sent", "owner@example.test")["status"] == "sent"
+    try:
+        store.transition_invoice(org["id"], invoice_id, "draft", "owner@example.test")
+        assert False, "sent invoice must not move backwards"
+    except ValueError:
+        pass
