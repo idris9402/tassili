@@ -147,6 +147,22 @@ def login(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+@app.post("/v1/auth/bootstrap-password")
+def bootstrap_password(payload: Dict[str, Any], _: str = Depends(require_api_key)) -> Dict[str, str]:
+    organization_id = str(payload.get("organization_id", "")).strip()
+    email = str(payload.get("email", "")).strip().lower()
+    password = str(payload.get("password", ""))
+    if not organization_id or not email or not password:
+        raise HTTPException(status_code=422, detail="organization_id, email and password are required")
+    try:
+        changed = store.set_user_password(organization_id, email, password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not changed:
+        raise HTTPException(status_code=404, detail="user not found")
+    return {"status": "ok", "message": "Password set. The user can now log in."}
+
+
 @app.post("/v1/auth/logout")
 def logout(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer),
