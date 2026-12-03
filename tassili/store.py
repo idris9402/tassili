@@ -154,7 +154,10 @@ class Store:
                 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
                 """
             )
-            if not self.postgres:
+            if self.postgres:
+                db.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT")
+                db.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS active INTEGER NOT NULL DEFAULT 1")
+            else:
                 try:
                     db.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
                 except sqlite3.OperationalError:
