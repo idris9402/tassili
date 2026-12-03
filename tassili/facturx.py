@@ -84,6 +84,13 @@ def validate_facturx(
             f"Unsupported or missing Factur-X profile: {inspection.profile!r}",
         ))
 
+    if inspection.profile == "EN 16931":
+        findings.append(Finding(
+            "FACTURX-PROFILE-CII",
+            "Factur-X EN 16931 profile requires CII validation against the official EN 16931 artefacts",
+            "WARNING" if (cii_xsd or cii_cen_xslt) else "ERROR",
+        ))
+
     xml = extract_xml(pdf_bytes)
     if xml is None:
         findings.append(Finding("FACTURX-XML-MISSING", "Unable to read embedded XML"))
