@@ -144,6 +144,58 @@ def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | N
     root.append(payload)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
+EBMS_NAMESPACE = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/"
+WSU_NAMESPACE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd"
+SOAP_NAMESPACE = "http://www.w3.org/2003/05/soap-envelope"
+PEPPOL_AGREEMENT = "urn:fdc:peppol.eu:2017:agreements:tia:ap_provider"
+PEPPOL_DEFAULT_MPC = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/defaultMPC"
+
+
+def build_as4_soap_envelope(
+    route: PeppolRoute,
+    payload_content_id: str = "cid:tassili-payload",
+    message_id: str | None = None,
+) -> bytes:
+    """Build the unsigned/unencrypted ebMS3 SOAP header for a Peppol AS4 message.
+
+    This intentionally stops before WS-Security signing/encryption and MIME
+    packaging; those steps require an Access Point's Peppol PKI credentials.
+    """
+    import xml.etree.ElementTree as ET
+    ET.register_namespace("S", SOAP_NAMESPACE)
+    ET.register_namespace("eb", EBMS_NAMESPACE)
+    ET.register_namespace("wsu", WSU_NAMESPACE)
+    mid = message_id or ("urn:uuid:" + str(uuid.uuid4()))
+    envelope = ET.Element(f"{{{SOAP_NAMESPACE}}}Envelope")
+    header = ET.SubElement(envelope, f"{{{SOAP_NAMESPACE}}}Header")
+    messaging = ET.SubElement(header, f"{{{EBMS_NAMESPACE}}}Messaging", mustUnderstand="true", role="http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/role/nextmsh")
+    user = ET.SubElement(messaging, f"{{{EBMS_NAMESPACE}}}UserMessage", mpc=PEPPOL_DEFAULT_MPC)
+    ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}MessageInfo")
+    info = user.find(f"{{{EBMS_NAMESPACE}}}MessageInfo")
+    ET.SubElement(info, f"{{{EBMS_NAMESPACE}}}MessageId").text = mid
+    ET.SubElement(info, f"{{{EBMS_NAMESPACE}}}Timestamp").text = _now()
+    ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}PartyInfo")
+    party = user.find(f"{{{EBMS_NAMESPACE}}}PartyInfo")
+    from_role = ET.SubElement(party, f"{{{EBMS_NAMESPACE}}}From")
+    ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=route.sender.scheme).text = route.sender.identifier
+    ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/initiator"
+    to_role = ET.SubElement(party, f"{{{EBMS_NAMESPACE}}}To")
+    ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=route.receiver.scheme).text = route.receiver.identifier
+    ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/responder"
+    collaboration = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}CollaborationInfo")
+    ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}AgreementRef").text = PEPPOL_AGREEMENT
+    service = ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Service", type="cenbii-procid-ubl")
+    service.text = route.process_id
+    ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Action").text = "busdox-docid-qns::" + route.document_type_id
+    ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}ConversationId").text = mid
+    part = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}PayloadInfo")
+    payload = ET.SubElement(part, f"{{{EBMS_NAMESPACE}}}PartInfo", href=payload_content_id)
+    ET.SubElement(payload, f"{{{EBMS_NAMESPACE}}}PartProperties")
+    body = ET.SubElement(envelope, f"{{{SOAP_NAMESPACE}}}Body")
+    body.text = ""
+    return ET.tostring(envelope, encoding="utf-8", xml_declaration=True)
+
+
 class PeppolSmpLookupError(RuntimeError):
     pass
 
