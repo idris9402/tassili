@@ -1,4 +1,4 @@
-"""tassili check | convert | batch | extract | validate."""
+"""tassili check | convert | batch | batch-xlsx | extract | validate."""
 import argparse
 import json
 import os
@@ -53,26 +53,14 @@ def _extract(path):
 
 
 def _validate_xml(args):
-    report = validate_file(
-        args.file,
-        xsd=args.xsd,
-        cen_xslt=args.cen_xslt,
-        peppol_xslt=args.peppol_xslt,
-    )
+    report = validate_file(args.file, xsd=args.xsd, cen_xslt=args.cen_xslt, peppol_xslt=args.peppol_xslt)
     if args.json:
         print(json.dumps({
             "valid": report.valid,
             "complete": report.complete,
             "stages": report.stages,
-            "findings": [
-                {
-                    "rule_id": f.rule_id,
-                    "severity": f.severity,
-                    "message": f.message,
-                    "location": f.location,
-                }
-                for f in report.findings
-            ],
+            "findings": [{"rule_id": f.rule_id, "severity": f.severity, "message": f.message, "location": f.location}
+                         for f in report.findings],
         }, ensure_ascii=False, indent=2))
     else:
         print(report.text())
@@ -98,12 +86,18 @@ def main(argv=None):
     b.add_argument("-o", "--outdir", default="out")
     b.add_argument("--pdf", action="store_true")
 
+    bx = sub.add_parser("batch-xlsx", help="Excel → une facture XML par numéro")
+    bx.add_argument("file")
+    bx.add_argument("--seller", required=True)
+    bx.add_argument("-o", "--outdir", default="out")
+    bx.add_argument("--pdf", action="store_true")
+
     x = sub.add_parser("extract", help="extraire le XML embarqué d'un PDF Factur-X")
     x.add_argument("file")
 
-    z = sub.add_parser("validate", aliases=["validate-xml"], help="valider un UBL XML avec les artefacts officiels")
+    z = sub.add_parser("validate", aliases=["validate-xml"], help="valider un UBL ou CII XML avec les artefacts officiels")
     z.add_argument("file")
-    z.add_argument("--xsd", help="UBL Invoice/UBL CreditNote XSD")
+    z.add_argument("--xsd", help="XSD de la syntaxe du document")
     z.add_argument("--cen-xslt", help="EN 16931 precompiled Schematron XSLT")
     z.add_argument("--peppol-xslt", help="Peppol BIS Schematron XSLT")
     z.add_argument("--json", action="store_true", help="produire un rapport JSON")
@@ -115,7 +109,14 @@ def main(argv=None):
     if a.cmd in {"validate", "validate-xml"}:
         return _validate_xml(a)
 
-    invoices = load_csv(a.file, a.seller) if a.cmd == "batch" else [Invoice.from_json(a.file)]
+    if a.cmd == "batch":
+        invoices = load_csv(a.file, a.seller)
+    elif a.cmd == "batch-xlsx":
+        from .xlsx_import import load_xlsx
+        invoices = load_xlsx(a.file, a.seller)
+    else:
+        invoices = [Invoice.from_json(a.file)]
+
     failed = 0
     for inv in invoices:
         res = validate(inv)
