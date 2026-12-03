@@ -1,6 +1,6 @@
 """Tassili — European e-invoicing core (EN 16931 / CII / UBL)."""
 from .model import Invoice, Party, Line
-from .validate import validate, siren_ok, fr_vat_ok, fr_vat_from_siren
+from .validate import validate, siren_ok, siret_ok, fr_vat_ok, fr_vat_from_siren
 from .cii import to_cii
 from .ubl import to_ubl
 from .validation import (
@@ -10,7 +10,7 @@ from .standards import EN16931_VERSION, PEPPOL_BIS_BILLING_VERSION, PEPPOL_RELEA
 
 __all__ = [
     "Invoice", "Party", "Line", "validate", "to_cii", "to_ubl",
-    "siren_ok", "fr_vat_ok", "fr_vat_from_siren",
+    "siren_ok", "siret_ok", "fr_vat_ok", "fr_vat_from_siren",
     "Finding", "ValidationReport", "validate_file",
     "validate_ubl", "validate_cii", "validate_xml",
     "EN16931_VERSION", "PEPPOL_BIS_BILLING_VERSION", "PEPPOL_RELEASE",
