@@ -16,6 +16,8 @@ keywords = ["invoice", "e-invoicing", "factur-x", "en16931", "cii", "ubl", "pepp
 dev = ["pytest", "lxml>=5", "saxonche>=12"]
 pdf = ["pikepdf>=9", "reportlab>=4"]
 validation = ["lxml>=5", "saxonche>=12"]
+api = ["fastapi>=0.115", "uvicorn>=0.32"]
+excel = ["openpyxl>=3.1"]
 
 [project.scripts]
 tassili = "tassili.cli:main"
