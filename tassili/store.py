@@ -150,6 +150,18 @@ class Store:
                     details_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS documents (
+                    id TEXT PRIMARY KEY,
+                    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                    invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+                    filename TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    document_type TEXT NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    content BYTEA NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash);
                 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
                 """
@@ -289,6 +301,73 @@ class Store:
         for row in rows:
             item = {"id": row["id"], "name": row["name"], "created_at": row["created_at"]}
             item.update(json.loads(row["data_json"]))
+            out.append(item)
+        return out
+
+    def create_document(self, organization_id: str, filename: str, mime_type: str, document_type: str, content: bytes, actor: str, invoice_id: Optional[str] = None):
+        if not filename.strip():
+            raise ValueError("filename is required")
+        if not document_type.strip():
+            raise ValueError("document_type is required")
+        document_id, now = str(uuid.uuid4()), _now()
+        digest = __import__("hashlib").sha256(content).hexdigest()
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO documents
+                   (id, organization_id, invoice_id, filename, mime_type, document_type, sha256, size_bytes, content, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (document_id, organization_id, invoice_id, filename.strip(), mime_type.strip(),
+                 document_type.strip(), digest, len(content), content, now),
+            )
+            self._audit(db, organization_id, actor, "archive", "document", document_id, {
+                "filename": filename.strip(), "document_type": document_type.strip(),
+                "mime_type": mime_type.strip(), "sha256": digest, "size_bytes": len(content),
+                "invoice_id": invoice_id,
+            })
+        return {"id": document_id, "invoice_id": invoice_id, "filename": filename.strip(),
+                "mime_type": mime_type.strip(), "document_type": document_type.strip(),
+                "sha256": digest, "size_bytes": len(content), "created_at": now}
+
+    def list_documents(self, organization_id: str, invoice_id: Optional[str] = None):
+        with self._connect() as db:
+            if invoice_id:
+                rows = db.execute(
+                    """SELECT id, invoice_id, filename, mime_type, document_type, sha256, size_bytes, created_at
+                       FROM documents WHERE organization_id = ? AND invoice_id = ? ORDER BY created_at DESC""",
+                    (organization_id, invoice_id),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT id, invoice_id, filename, mime_type, document_type, sha256, size_bytes, created_at
+                       FROM documents WHERE organization_id = ? ORDER BY created_at DESC""",
+                    (organization_id,),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_document(self, organization_id: str, document_id: str):
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT id, invoice_id, filename, mime_type, document_type, sha256, size_bytes, content, created_at
+                   FROM documents WHERE organization_id = ? AND id = ?""",
+                (organization_id, document_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return dict(row)
+
+    def list_audit_log(self, organization_id: str, limit: int = 100):
+        limit = max(1, min(int(limit), 500))
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT id, actor, action, entity_type, entity_id, details_json, created_at
+                   FROM audit_log WHERE organization_id = ?
+                   ORDER BY created_at DESC LIMIT ?""",
+                (organization_id, limit),
+            ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = json.loads(item.pop("details_json"))
             out.append(item)
         return out
 
