@@ -87,6 +87,14 @@ SQLite is the zero-configuration development backend via `TASSILI_DB_PATH` (defa
 
 L'API génère CII et UBL, mais ne prétend pas être un Access Point Peppol ni une plateforme agréée française.
 
+### Peppol / AS4 (préparation locale)
+
+Tassili prépare localement les éléments nécessaires à un échange Peppol : participant IDs, découverte SMP/SML, SBDH, enveloppe AS4, signature X.509, chiffrement du payload et parsing des receipts. Le smoke test hors réseau se lance avec :
+
+    python scripts/peppol_smoke.py
+
+Aucun envoi réseau n'est effectué par ce smoke test. L'envoi réel nécessite des certificats Peppol AP valides, un endpoint AP et un environnement d'interopérabilité. Le profil Peppol AS4 visé est peppol-transport-as4-v2_0.
+
 ### PDF Factur-X
 
     pip install -e ".[pdf]"
