@@ -12,7 +12,7 @@ from .peppol import (
     DeliveryResult, DryRunPeppolTransport, HttpPeppolTransport,
     PeppolParticipant, PeppolRoute, PeppolEndpoint, PeppolSmpClient,
     PeppolSmpLookupError, make_participant, lookup_smp_base_url,
-    build_smp_service_url, parse_smp_service_metadata, endpoint_is_active, sign_as4_soap_envelope, validate_x509_material, validate_peppol_certificate, PeppolSecurityMaterial,
+    build_smp_service_url, parse_smp_service_metadata, endpoint_is_active, sign_as4_soap_envelope, sign_as4_soap_with_attachment, encrypt_as4_attachment, build_native_as4_mime, parse_as4_receipt, extract_ap_certificate_id, require_business_level_signature, validate_x509_material, validate_peppol_certificate, PeppolSecurityMaterial,
 )
 
 __all__ = [
@@ -23,7 +23,7 @@ __all__ = [
     "EN16931_VERSION", "PEPPOL_BIS_BILLING_VERSION", "PEPPOL_RELEASE", "FACTURX_PROFILES",
     "FacturXInspection", "inspect_facturx", "validate_facturx",
     "DeliveryResult", "DryRunPeppolTransport", "HttpPeppolTransport", "PeppolParticipant", "PeppolRoute", "PeppolEndpoint",
-    "PeppolSmpClient", "PeppolSmpLookupError", "make_participant",
+    "PeppolSmpClient", "PeppolSmpLookupError", "make_participant", "sign_as4_soap_with_attachment", "encrypt_as4_attachment", "build_native_as4_mime", "parse_as4_receipt", "extract_ap_certificate_id", "require_business_level_signature",
     "lookup_smp_base_url", "build_smp_service_url", "parse_smp_service_metadata", "endpoint_is_active", "sign_as4_soap_envelope", "validate_x509_material", "validate_peppol_certificate", "PeppolSecurityMaterial",
 ]
 __version__ = "0.1.0"
