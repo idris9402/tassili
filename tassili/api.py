@@ -23,6 +23,15 @@ from .store import Store
 from .ubl import to_ubl
 from .validate import validate
 from .web import dashboard_html
+from .peppol import (
+    DryRunPeppolTransport,
+    HttpPeppolTransport,
+    NativeAs4Transport,
+    PeppolRoute,
+    PeppolSmpClient,
+    PeppolSmpLookupError,
+    make_participant,
+)
 
 MAX_BODY_SIZE = int(os.getenv("TASSILI_MAX_BODY_SIZE", str(1024 * 1024)))
 API_KEY = os.getenv("TASSILI_API_KEY", "")
@@ -409,10 +418,31 @@ def send_invoice(
             smp_endpoint = smp.fetch_as4_endpoint(receiver)
         except (PeppolSmpLookupError, ValueError) as exc:
             raise HTTPException(status_code=502, detail=f"Peppol SMP discovery failed: {exc}") from exc, PeppolRoute, make_participant, PeppolSmpClient, PeppolSmpLookupError
-    transport_url = os.getenv("TASSILI_PEPPOL_TRANSPORT_URL", "").strip()
-    transport = HttpPeppolTransport(
-        transport_url, os.getenv("TASSILI_PEPPOL_TRANSPORT_API_KEY", "")
-    ) if transport_url else DryRunPeppolTransport()
+    native = str(payload.get("native_as4", os.getenv("TASSILI_PEPPOL_NATIVE_AS4", ""))).lower() in {"1", "true", "yes"}
+    if native:
+        cert_path = os.getenv("TASSILI_PEPPOL_SIGNING_CERT", "").strip()
+        key_path = os.getenv("TASSILI_PEPPOL_SIGNING_KEY", "").strip()
+        trust_path = os.getenv("TASSILI_PEPPOL_PKI_TRUST_BUNDLE", "").strip()
+        if not cert_path or not key_path or not trust_path:
+            raise HTTPException(status_code=503, detail="Native Peppol AS4 requires TASSILI_PEPPOL_SIGNING_CERT, TASSILI_PEPPOL_SIGNING_KEY and TASSILI_PEPPOL_PKI_TRUST_BUNDLE")
+        try:
+            with open(cert_path, "r", encoding="ascii") as f:
+                signing_cert = f.read()
+            with open(key_path, "r", encoding="ascii") as f:
+                signing_key = f.read()
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail=f"Peppol signing material unavailable: {exc}") from exc
+        transport = NativeAs4Transport(
+            signing_cert, signing_key, trust_path,
+            sml_domain=os.getenv("TASSILI_PEPPOL_SML_DOMAIN"),
+            country_c1=invoice.seller.country,
+            timeout=float(os.getenv("TASSILI_PEPPOL_AS4_TIMEOUT", "30")),
+        )
+    else:
+        transport_url = os.getenv("TASSILI_PEPPOL_TRANSPORT_URL", "").strip()
+        transport = HttpPeppolTransport(
+            transport_url, os.getenv("TASSILI_PEPPOL_TRANSPORT_API_KEY", "")
+        ) if transport_url else DryRunPeppolTransport()
     document = to_ubl(invoice)
     result = transport.send(
         document=document, sender_id=sender.identifier, receiver_id=receiver.identifier,
