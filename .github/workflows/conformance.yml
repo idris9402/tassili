@@ -69,6 +69,12 @@ jobs:
           test -n "$XSLT"
           python scripts/check_schematron.py "$XSLT" out/peppol-ubl.xml
 
+      - name: Download UBL 2.1 XSD artefacts
+        run: |
+          curl -fsSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o ubl-2.1.zip
+          unzip -q ubl-2.1.zip -d ubl-2.1
+          test -f ubl-2.1/os-UBL-2.1/xsd/maindoc/UBL-Invoice-2.1.xsd
+
       - name: Compile and run Peppol Schematron
         run: |
           git clone --depth 1 --branch 2026-Q4-MR --single-branch https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
