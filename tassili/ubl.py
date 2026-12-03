@@ -113,7 +113,6 @@ def to_ubl(invoice):
         payment = _a(root, "PaymentMeans")
         _e(payment, "PaymentMeansCode", invoice.payment_means_code or "58")
         if invoice.payment_id:
-            if invoice.payment_id:
             _e(payment, "PaymentID", invoice.payment_id)
         if invoice.payment_iban:
             account = _a(payment, "PayeeFinancialAccount")
