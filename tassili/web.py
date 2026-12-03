@@ -1,5 +1,4 @@
-"""Minimal browser UI for the Tassili Cloud MVP."""
-
+"""Browser dashboard for the Tassili Cloud MVP."""
 from fastapi.responses import HTMLResponse
 
 HTML = """<!doctype html>
@@ -9,53 +8,136 @@ HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tassili Cloud</title>
 <style>
-body{font-family:system-ui,sans-serif;margin:0;background:#f5f7fb;color:#172033}
-header{background:#172033;color:white;padding:24px 7%}main{max-width:1100px;margin:28px auto;padding:0 20px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
-.card{background:white;border-radius:14px;padding:22px;box-shadow:0 4px 18px #0000000d}
-h1{margin:0 0 6px}.muted{color:#64748b}.value{font-size:30px;font-weight:700}
-button{background:#172033;color:white;border:0;border-radius:9px;padding:11px 16px;cursor:pointer}
-input,textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d7dce5;border-radius:8px;margin:6px 0 12px}
-#status{margin-top:12px}
+:root{font-family:Inter,system-ui,sans-serif;color:#172033;background:#f4f7fb}
+*{box-sizing:border-box}body{margin:0}header{background:#172033;color:#fff;padding:22px 6%}
+main{max-width:1180px;margin:24px auto;padding:0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.card{background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:20px;box-shadow:0 5px 18px #17203312}
+.value{font-size:28px;font-weight:750}.muted{color:#64748b}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.row3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}.field{margin-bottom:10px}
+label{display:block;font-size:13px;font-weight:650;margin-bottom:5px}input,select,textarea{width:100%;padding:10px;border:1px solid #d7dce5;border-radius:8px;background:#fff}
+button{background:#172033;color:#fff;border:0;border-radius:9px;padding:10px 15px;cursor:pointer;font-weight:650}
+button.secondary{background:#e9eef5;color:#172033}.actions{display:flex;gap:8px;flex-wrap:wrap}
+#status{margin-top:10px;white-space:pre-wrap}.line{border:1px solid #e5e9f0;border-radius:10px;padding:12px;margin:8px 0}
+@media(max-width:700px){.row,.row3{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<header><h1>Tassili Cloud</h1><div>European e-invoicing workspace · EN 16931 · UBL · CII · Factur-X</div></header>
+<header><h1 style="margin:0 0 4px">Tassili Cloud</h1>
+<div>European e-invoicing workspace · EN 16931 · UBL · CII · Factur-X</div></header>
 <main>
 <section class="grid">
 <div class="card"><div class="muted">Invoices</div><div id="invoices" class="value">—</div></div>
 <div class="card"><div class="muted">Customers</div><div id="customers" class="value">—</div></div>
 <div class="card"><div class="muted">Products</div><div id="products" class="value">—</div></div>
-<div class="card"><div class="muted">Validation</div><div class="value">EN 16931</div></div>
+<div class="card"><div class="muted">Standard</div><div class="value" style="font-size:20px">EN 16931</div></div>
 </section>
-<section class="card" style="margin-top:18px">
-<h2>Connect workspace</h2>
-<p class="muted">Enter your API key and organization ID to load the current workspace.</p>
-<label>API key</label><input id="key" type="password" autocomplete="off">
-<label>Organization ID</label><input id="org" autocomplete="off">
-<button onclick="load()">Load dashboard</button>
+
+<section class="card" style="margin-top:16px">
+<h2>Workspace</h2>
+<div class="row">
+<div class="field"><label>API key</label><input id="key" type="password" autocomplete="off"></div>
+<div class="field"><label>Organization ID</label><input id="org" autocomplete="off"></div>
+</div>
+<div class="actions"><button onclick="load()">Load workspace</button><button class="secondary" onclick="newInvoice()">New invoice</button></div>
 <div id="status" class="muted"></div>
+</section>
+
+<section class="card" style="margin-top:16px">
+<h2>Invoice editor</h2>
+<p class="muted">Create a draft, validate it, then render UBL/CII and Factur-X when valid.</p>
+<div class="row">
+<div class="field"><label>Invoice number</label><input id="number" value="INV-2026-0001"></div>
+<div class="field"><label>Issue date</label><input id="issue_date" type="date"></div>
+</div>
+<div class="row">
+<div class="field"><label>Seller name</label><input id="seller_name" value="Tassili Demo"></div>
+<div class="field"><label>Buyer name</label><input id="buyer_name" value="Client Demo"></div>
+</div>
+<div class="row3">
+<div class="field"><label>Line description</label><input id="description" value="Service"></div>
+<div class="field"><label>Quantity</label><input id="quantity" type="number" step="0.01" value="1"></div>
+<div class="field"><label>Unit price</label><input id="unit_price" type="number" step="0.01" value="100"></div>
+</div>
+<div class="row">
+<div class="field"><label>VAT rate (%)</label><input id="vat_rate" type="number" step="0.01" value="20"></div>
+<div class="field"><label>Profile</label>
+<select id="profile"><option value="eu">EU / EN 16931</option><option value="fr">France</option><option value="peppol">Peppol BIS Billing</option></select>
+</div>
+</div>
+<div class="row">
+<div class="field"><label>Buyer reference</label><input id="buyer_reference"></div>
+<div class="field"><label>Order reference</label><input id="order_reference"></div>
+</div>
+<div class="actions">
+<button onclick="saveInvoice()">Save / validate</button>
+<button class="secondary" onclick="renderInvoice()">Render documents</button>
+</div>
+<pre id="invoiceResult" class="muted"></pre>
+</section>
+
+<section class="card" style="margin-top:16px">
+<h2>Recent invoices</h2><div id="invoiceList" class="muted">Load a workspace to see invoices.</div>
 </section>
 </main>
 <script>
-async function load(){
- const key=document.getElementById('key').value.trim(), org=document.getElementById('org').value.trim();
- if(!key||!org){document.getElementById('status').textContent='API key and organization ID are required.';return}
- const headers={'X-API-Key':key,'X-Organization-ID':org};
- try{
-  const [i,c,p]=await Promise.all([
-   fetch('/v1/invoices',{headers}),fetch('/v1/customers',{headers}),fetch('/v1/products',{headers})
-  ]);
-  if(!i.ok||!c.ok||!p.ok) throw new Error('API request failed');
-  document.getElementById('invoices').textContent=(await i.json()).length;
-  document.getElementById('customers').textContent=(await c.json()).length;
-  document.getElementById('products').textContent=(await p.json()).length;
-  document.getElementById('status').textContent='Workspace loaded.';
- }catch(e){document.getElementById('status').textContent=e.message}
+let currentId=null;
+function headers(){return {'X-API-Key':document.getElementById('key').value.trim(),'X-Organization-ID':document.getElementById('org').value.trim(),'Content-Type':'application/json'}}
+function validAuth(){return document.getElementById('key').value.trim()&&document.getElementById('org').value.trim()}
+function setStatus(x){document.getElementById('status').textContent=x}
+function today(){return new Date().toISOString().slice(0,10)}
+function newInvoice(){currentId=null;document.getElementById('number').value='INV-'+Date.now();document.getElementById('issue_date').value=today();document.getElementById('invoiceResult').textContent='New draft.'}
+function payload(){
+ const party=n=>({name:document.getElementById(n).value.trim(),country:'FR'});
+ return {number:document.getElementById('number').value.trim(),issue_date:document.getElementById('issue_date').value,
+ seller:party('seller_name'),buyer:party('buyer_name'),
+ lines:[{description:document.getElementById('description').value.trim(),quantity:document.getElementById('quantity').value,unit_price:document.getElementById('unit_price').value,vat_rate:document.getElementById('vat_rate').value,unit:'C62',vat_category:'S'}],
+ currency:'EUR',profile:document.getElementById('profile').value,
+ buyer_reference:document.getElementById('buyer_reference').value.trim()||null,
+ order_reference:document.getElementById('order_reference').value.trim()||null};
 }
+async function load(){
+ if(!validAuth()){setStatus('API key and organization ID are required.');return}
+ try{
+  const h=headers(), results=await Promise.all([fetch('/v1/invoices',{headers:h}),fetch('/v1/customers',{headers:h}),fetch('/v1/products',{headers:h})]);
+  if(results.some(r=>!r.ok)) throw new Error('Workspace API request failed');
+  const [inv,cus,prod]=await Promise.all(results.map(r=>r.json()));
+  document.getElementById('invoices').textContent=inv.length;document.getElementById('customers').textContent=cus.length;document.getElementById('products').textContent=prod.length;
+  renderList(inv);setStatus('Workspace loaded.');
+ }catch(e){setStatus(e.message)}
+}
+function renderList(items){
+ const el=document.getElementById('invoiceList');
+ if(!items.length){el.textContent='No invoices yet.';return}
+ el.innerHTML=items.map(x=>'<div class="line"><b>'+x.number+'</b> · '+x.status+' · '+x.profile+' <button class="secondary" onclick="openInvoice(\''+x.id+'\')">Open</button></div>').join('');
+}
+async function openInvoice(id){
+ const r=await fetch('/v1/invoices/'+id,{headers:headers()});if(!r.ok){setStatus('Invoice not found');return}
+ const x=await r.json(), d=x.data;currentId=x.id;
+ document.getElementById('number').value=d.number;document.getElementById('issue_date').value=d.issue_date;document.getElementById('seller_name').value=d.seller.name;document.getElementById('buyer_name').value=d.buyer.name;document.getElementById('profile').value=d.profile||'eu';
+ const l=d.lines[0];if(l){document.getElementById('description').value=l.description;document.getElementById('quantity').value=l.quantity;document.getElementById('unit_price').value=l.unit_price;document.getElementById('vat_rate').value=l.vat_rate}
+ document.getElementById('buyer_reference').value=d.buyer_reference||'';document.getElementById('order_reference').value=d.order_reference||'';
+ setStatus('Invoice '+d.number+' loaded.');
+}
+async function saveInvoice(){
+ if(!validAuth()){setStatus('Connect the workspace first.');return}
+ const opts={headers:headers(),body:JSON.stringify(payload())}, url=currentId?'/v1/invoices/'+currentId:'/v1/invoices', method=currentId?'PUT':'POST';
+ const r=await fetch(url,{...opts,method});const data=await r.json();
+ document.getElementById('invoiceResult').textContent=JSON.stringify(data,null,2);
+ if(r.ok){currentId=data.id;await load();}else setStatus(data.detail?JSON.stringify(data.detail):'Invoice save failed');
+}
+async function renderInvoice(){
+ if(!currentId){setStatus('Save the invoice first.');return}
+ const r=await fetch('/v1/invoices/'+currentId+'/render',{method:'POST',headers:headers()}), data=await r.json();
+ if(!r.ok){document.getElementById('invoiceResult').textContent=JSON.stringify(data,null,2);return}
+ const dl=(b64,name,type)=>{if(!b64)return;const a=document.createElement('a');a.href='data:'+type+';base64,'+b64;a.download=name;a.click()};
+ dl(data.ubl_xml_base64,(data.invoice_number||'invoice')+'.xml','application/xml');
+ dl(data.cii_xml_base64,(data.invoice_number||'invoice')+'-cii.xml','application/xml');
+ if(data.facturx_pdf_base64) dl(data.facturx_pdf_base64,(data.invoice_number||'invoice')+'-facturx.pdf','application/pdf');
+ document.getElementById('invoiceResult').textContent='UBL + CII downloaded'+(data.facturx_pdf_base64?' + Factur-X PDF.':'.');
+}
+document.getElementById('issue_date').value=today();
 </script>
 </body></html>"""
-
 
 def dashboard_html() -> HTMLResponse:
     return HTMLResponse(HTML)
