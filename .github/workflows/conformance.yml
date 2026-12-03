@@ -58,7 +58,7 @@ jobs:
             gh release download --repo $R --pattern "$ASSET" --dir sch/$kind
             unzip -q "sch/$kind/$ASSET" -d sch/$kind/x
             XSLT=$(find sch/$kind/x -iname '*.xslt' -ipath "*$kind*" | head -1); echo "Using $XSLT"; test -n "$XSLT"
-            echo "XSLT_$kind=$XSLT" >> "$GITHUB_ENV"
+            printf -v "XSLT_$kind" '%s' "$XSLT"
           done
           python scripts/check_schematron.py "$XSLT_cii" $(find out -name '*.xml' ! -name '*.ubl.xml' ! -name '*.peppol.xml')
           python scripts/check_schematron.py "$XSLT_ubl" $(find out -name '*.ubl.xml' -o -name '*.peppol.xml')
