@@ -438,3 +438,66 @@ def validate_x509_material(certificate_pem: bytes, private_key_pem: bytes) -> No
             raise ValueError("certificate and private key do not match")
     except ImportError as exc:
         raise RuntimeError("X.509 validation requires the optional 'cryptography' dependency") from exc
+
+
+def sign_as4_soap_envelope(soap_envelope: bytes, certificate_pem: bytes, private_key_pem: bytes) -> bytes:
+    """Create the Peppol WS-Security signature foundation for an AS4 SOAP message."""
+    validate_x509_material(certificate_pem, private_key_pem)
+    try:
+        from lxml import etree
+        from signxml import XMLSigner, methods
+        from cryptography import x509
+        from cryptography.hazmat.primitives import serialization
+    except ImportError as exc:
+        raise RuntimeError("AS4 XML signing requires the 'peppol' optional dependencies") from exc
+    SOAP = SOAP_NAMESPACE
+    EBMS = EBMS_NAMESPACE
+    WSU = WSU_NAMESPACE
+    WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+    DS = "http://www.w3.org/2000/09/xmldsig#"
+    X509_VALUE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3"
+    BST_ENCODING = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary"
+    root = etree.fromstring(soap_envelope)
+    header = root.find("{%s}Header" % SOAP)
+    body = root.find("{%s}Body" % SOAP)
+    messaging = header.find("{%s}Messaging" % EBMS) if header is not None else None
+    if header is None or body is None or messaging is None:
+        raise ValueError("AS4 SOAP envelope must contain Header, Body and eb:Messaging")
+    body_id = "id-" + uuid.uuid4().hex
+    messaging_id = "id-" + uuid.uuid4().hex
+    body.set("{%s}Id" % WSU, body_id)
+    messaging.set("{%s}Id" % WSU, messaging_id)
+    security = etree.Element("{%s}Security" % WSSE, nsmap={"wsse": WSSE, "wsu": WSU})
+    security.set("{%s}mustUnderstand" % SOAP, "true")
+    security.set("{%s}role" % SOAP, "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/role/nextmsh")
+    bst_id = "X509-" + uuid.uuid4().hex
+    bst = etree.SubElement(security, "{%s}BinarySecurityToken" % WSSE)
+    bst.set("{%s}Id" % WSU, bst_id)
+    bst.set("EncodingType", BST_ENCODING)
+    bst.set("ValueType", X509_VALUE)
+    cert = x509.load_pem_x509_certificate(certificate_pem)
+    bst.text = base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode("ascii")
+    header.insert(0, security)
+    signer = XMLSigner(method=methods.enveloped, signature_algorithm="rsa-sha256",
+                       digest_algorithm="sha256",
+                       c14n_algorithm="http://www.w3.org/2001/10/xml-exc-c14n#")
+    signed = signer.sign(root, key=private_key_pem, cert=certificate_pem,
+                         reference_uri=["#" + messaging_id, "#" + body_id],
+                         id_attribute="Id")
+    signature = signed.find(".//{%s}Signature" % DS)
+    if signature is None:
+        raise ValueError("XML signature was not produced")
+    key_info = signature.find("{%s}KeyInfo" % DS)
+    if key_info is None:
+        key_info = etree.SubElement(signature, "{%s}KeyInfo" % DS)
+    for child in list(key_info):
+        key_info.remove(child)
+    token_ref = etree.SubElement(key_info, "{%s}SecurityTokenReference" % WSSE)
+    ref = etree.SubElement(token_ref, "{%s}Reference" % WSSE)
+    ref.set("URI", "#" + bst_id)
+    ref.set("ValueType", X509_VALUE)
+    parent = signature.getparent()
+    if parent is not security:
+        parent.remove(signature)
+        security.append(signature)
+    return etree.tostring(signed, encoding="utf-8", xml_declaration=True)
