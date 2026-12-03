@@ -1,6 +1,4 @@
 name: Conformance
-# Checks generated files against official EN 16931 / Peppol validation artefacts
-# and veraPDF for the Factur-X PDFs.
 on:
   workflow_dispatch:
   schedule:
@@ -11,6 +9,7 @@ on:
       - "tassili/cii.py"
       - "tassili/ubl.py"
       - "tassili/model.py"
+      - "tassili/validation.py"
       - "scripts/**"
       - "examples/peppol.json"
       - ".github/workflows/conformance.yml"
@@ -25,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[pdf]" saxonche
+      - run: pip install -e ".[pdf,validation]"
 
       - name: Generate sample invoices
         run: |
@@ -37,21 +36,20 @@ jobs:
           invoice = Invoice.from_json("examples/peppol.json")
           Path("out/peppol-ubl.xml").write_bytes(to_ubl(invoice))
           PY
-          ls -l out
 
       - name: veraPDF (PDF/A-3b)
         run: |
-          n=$(ls out/*.pdf | wc -l); echo "PDF files to check: $n"; test "$n" -gt 0
-          docker run --rm -v "$PWD/out:/data" verapdf/cli:latest             --flavour 3b --format text --recurse /data | tee verapdf.txt
+          n=$(ls out/*.pdf | wc -l); test "$n" -gt 0
+          docker run --rm -v "$PWD/out:/data" verapdf/cli:latest --flavour 3b --format text --recurse /data | tee verapdf.txt
           test "$(grep -c '^PASS' verapdf.txt)" -eq "$n"
           ! grep -q '^FAIL' verapdf.txt
 
       - name: EN 16931 Schematron (CII)
         run: |
           R=ConnectingEurope/eInvoicing-EN16931
-          ASSET=$(gh release view --repo $R --json assets --jq '[.assets[].name | select(test("cii"; "i") and endswith(".zip"))][0]')
+          ASSET=$(gh release view validation-1.3.17 --repo $R --json assets --jq '[.assets[].name | select(test("cii"; "i") and endswith(".zip"))][0]')
           test -n "$ASSET" && test "$ASSET" != "null"
-          gh release download --repo $R --pattern "$ASSET" --dir schematron
+          gh release download validation-1.3.17 --repo $R --pattern "$ASSET" --dir schematron
           unzip -q "schematron/$ASSET" -d schematron/cii
           XSLT=$(find schematron/cii -iname 'EN16931-CII-validation.xslt' | head -1)
           test -n "$XSLT"
@@ -60,18 +58,45 @@ jobs:
       - name: EN 16931 Schematron (UBL 2.1)
         run: |
           R=ConnectingEurope/eInvoicing-EN16931
-          ASSET=$(gh release view --repo $R --json assets --jq '[.assets[].name | select(test("ubl"; "i") and endswith(".zip"))][0]')
+          ASSET=$(gh release view validation-1.3.17 --repo $R --json assets --jq '[.assets[].name | select(test("ubl"; "i") and endswith(".zip"))][0]')
           test -n "$ASSET" && test "$ASSET" != "null"
-          gh release download --repo $R --pattern "$ASSET" --dir schematron
+          gh release download validation-1.3.17 --repo $R --pattern "$ASSET" --dir schematron
           unzip -q "schematron/$ASSET" -d schematron/ubl
           XSLT=$(find schematron/ubl -iname 'EN16931-UBL-validation.xslt' | head -1)
           test -n "$XSLT"
           python scripts/check_schematron.py "$XSLT" out/peppol-ubl.xml
 
-      - name: UBL 2.1 syntax and Peppol validation
+      - name: Compile and run Peppol Schematron
         run: |
           git clone --depth 1 --branch 2026-Q4 https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
           test -f peppol/rules/sch/PEPPOL-EN16931-UBL.sch
-          test -f peppol/rules/sch/CEN-EN16931-UBL.sch
-          echo "Peppol 2026-Q4 Schematron sources downloaded."
-          echo "Full Peppol Schematron compilation is the next validator-engine step; EN 16931 UBL validation above is already enforced."
+          git clone --depth 1 https://github.com/Schematron/stf.git schematron-stf
+          cp schematron-stf/iso-schematron-xslt2/iso_svrl_for_xslt2.xsl peppol/
+          cp schematron-stf/iso-schematron-xslt2/iso_schematron_skeleton_for_saxon.xsl peppol/
+
+          python - <<'PY'
+          from pathlib import Path
+          from saxonche import PySaxonProcessor
+          sch = Path("peppol/rules/sch/PEPPOL-EN16931-UBL.sch")
+          out = Path("peppol/PEPPOL-EN16931-UBL.xslt")
+          with PySaxonProcessor(license=False) as proc:
+              compiler = proc.new_xslt30_processor().compile_stylesheet(
+                  stylesheet_file="peppol/iso_svrl_for_xslt2.xsl"
+              )
+              compiler.transform_to_file(source_file=str(sch), output_file=str(out))
+          assert out.exists() and out.stat().st_size > 0
+          PY
+
+          python - <<'PY'
+          from pathlib import Path
+          from tassili.validation import validate_file
+          cen = next(Path("schematron/ubl").rglob("EN16931-UBL-validation.xslt"))
+          report = validate_file(
+              "out/peppol-ubl.xml",
+              cen_xslt=str(cen),
+              peppol_xslt="peppol/PEPPOL-EN16931-UBL.xslt",
+          )
+          print(report.text())
+          if not report.valid:
+              raise SystemExit(1)
+          PY
