@@ -196,6 +196,51 @@ def build_as4_soap_envelope(
     return ET.tostring(envelope, encoding="utf-8", xml_declaration=True)
 
 
+@dataclass(frozen=True)
+class PeppolMimePackage:
+    content_type: str
+    body: bytes
+    boundary: str
+
+
+def build_as4_mime_package(
+    soap_envelope: bytes,
+    sbdh: bytes,
+    document: bytes,
+    boundary: str | None = None,
+) -> PeppolMimePackage:
+    """Create the AS4 multipart/related payload without WS-Security.
+
+    The returned package is deliberately unsigned. Production sending still
+    requires the sender AP certificate/private key and the recipient AP
+    certificate from SMP.
+    """
+    import mimetypes
+    boundary = boundary or ("tassili-" + uuid.uuid4().hex)
+    root_cid = "rootpart@tassili"
+    payload_cid = "tassili-payload"
+    parts = [
+        (
+            f'Content-Type: application/soap+xml; charset=UTF-8; action="http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/"'
+            f"\r\nContent-ID: <{root_cid}>\r\n\r\n".encode("utf-8") + soap_envelope
+        ),
+        (
+            f"Content-Type: application/xml\r\nContent-ID: <{payload_cid}>\r\n"
+            f"Content-Disposition: attachment; filename="invoice.xml"\r\n\r\n".encode("utf-8")
+            + document
+        ),
+    ]
+    body = b""
+    for part in parts:
+        body += f"--{boundary}\r\n".encode() + part + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    return PeppolMimePackage(
+        content_type=f'multipart/related; boundary="{boundary}"; type="application/soap+xml"',
+        body=body,
+        boundary=boundary,
+    )
+
+
 class PeppolSmpLookupError(RuntimeError):
     pass
 
