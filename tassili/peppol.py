@@ -757,9 +757,6 @@ def encrypt_as4_attachment(
     encrypted_data.set("Type", "http://www.w3.org/2001/04/xmlenc#Content")
     method = etree.SubElement(encrypted_data, "{%s}EncryptionMethod" % XENC, Algorithm=XENC11 + "#aes256-gcm")
     cipher_ref = etree.SubElement(encrypted_data, "{%s}CipherReference" % XENC, URI=content_id)
-    transforms = etree.SubElement(cipher_ref, "{%s}Transforms" % XENC)
-    etree.SubElement(transforms, "{%s}Transform" % XENC, Algorithm="http://www.w3.org/2009/xmlenc11#Content-Only")
-    etree.SubElement(encrypted_data, "{%s}CipherData" % XENC)
 
     encrypted_key_node = etree.SubElement(security, "{%s}EncryptedKey" % XENC)
     encrypted_key_node.set("{%s}Id" % WSU, encrypted_key_id)
@@ -771,10 +768,6 @@ def encrypt_as4_attachment(
     etree.SubElement(reference_list, "{%s}DataReference" % XENC, URI="#" + encrypted_data_id)
     cipher_data = etree.SubElement(encrypted_key_node, "{%s}CipherData" % XENC)
     etree.SubElement(cipher_data, "{%s}CipherValue" % XENC).text = base64.b64encode(encrypted_key).decode("ascii")
-    etree.SubElement(encrypted_data, "{%s}CipherData" % XENC).find("{%s}CipherValue" % XENC)
-    encrypted_data.find("{%s}CipherData" % XENC).append(
-        etree.Element("{%s}CipherValue" % XENC)
-    ).text = base64.b64encode(ciphertext).decode("ascii")
     return As4EncryptedPayload(
         soap_envelope=etree.tostring(root, encoding="utf-8", xml_declaration=True),
         attachment=ciphertext,
