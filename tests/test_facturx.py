@@ -46,5 +46,6 @@ def test_facturx_en16931_requires_semantic_artefact():
 def test_facturx_without_artefacts_is_incomplete():
     pdf = make_facturx(invoice(), to_cii(invoice()))
     report = validate_facturx(pdf)
-    assert report.valid is True
+    assert report.valid is False
     assert report.complete is False
+    assert "FACTURX-CII-SEMANTIC-NOT-RUN" in {f.rule_id for f in report.errors}
