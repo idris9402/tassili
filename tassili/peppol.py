@@ -554,3 +554,99 @@ def validate_peppol_certificate(certificate_pem: str | bytes, now: datetime | No
     now = now or datetime.now(timezone.utc)
     if now < cert.not_valid_before_utc or now >= cert.not_valid_after_utc:
         raise ValueError("SMP endpoint certificate is outside its validity period")
+
+
+def sign_as4_soap_with_attachment(
+    soap_envelope: bytes,
+    attachment: bytes,
+    certificate_pem: bytes,
+    private_key_pem: bytes,
+    attachment_content_id: str = "cid:tassili-payload",
+) -> bytes:
+    """Sign ebMS Messaging, SOAP Body, and the MIME payload content.
+
+    Uses the AS4 Attachment-Content-Only transform for the external MIME part.
+    """
+    validate_x509_material(certificate_pem, private_key_pem)
+    try:
+        from lxml import etree
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding
+    except ImportError as exc:
+        raise RuntimeError("AS4 signing requires the 'peppol' optional dependencies") from exc
+
+    WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+    DS = "http://www.w3.org/2000/09/xmldsig#"
+    X509_VALUE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3"
+    BST_ENCODING = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary"
+    ATTACHMENT_TRANSFORM = "http://docs.oasis-open.org/wss/oasis-wss-SwAProfile-1.1#Attachment-Content-Only"
+
+    root = etree.fromstring(soap_envelope)
+    header = root.find("{%s}Header" % SOAP_NAMESPACE)
+    body = root.find("{%s}Body" % SOAP_NAMESPACE)
+    messaging = header.find("{%s}Messaging" % EBMS_NAMESPACE) if header is not None else None
+    if header is None or body is None or messaging is None:
+        raise ValueError("AS4 SOAP envelope must contain Header, Body and eb:Messaging")
+
+    body_id = "id-" + uuid.uuid4().hex
+    messaging_id = "id-" + uuid.uuid4().hex
+    body.set("{%s}Id" % WSU_NAMESPACE, body_id)
+    messaging.set("{%s}Id" % WSU_NAMESPACE, messaging_id)
+
+    security = etree.Element("{%s}Security" % WSSE, nsmap={"wsse": WSSE, "wsu": WSU_NAMESPACE})
+    security.set("{%s}mustUnderstand" % SOAP_NAMESPACE, "true")
+    security.set("{%s}role" % SOAP_NAMESPACE, "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/role/nextmsh")
+    bst_id = "X509-" + uuid.uuid4().hex
+    bst = etree.SubElement(security, "{%s}BinarySecurityToken" % WSSE)
+    bst.set("{%s}Id" % WSU_NAMESPACE, bst_id)
+    bst.set("EncodingType", BST_ENCODING)
+    bst.set("ValueType", X509_VALUE)
+    cert = x509.load_pem_x509_certificate(certificate_pem)
+    bst.text = base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode("ascii")
+    header.insert(0, security)
+
+    def digest_xml(node):
+        data = etree.tostring(node, method="c14n", exclusive=True, with_comments=False)
+        h = hashes.Hash(hashes.SHA256())
+        h.update(data)
+        return base64.b64encode(h.finalize()).decode("ascii")
+
+    def digest_bytes(data):
+        h = hashes.Hash(hashes.SHA256())
+        h.update(data)
+        return base64.b64encode(h.finalize()).decode("ascii")
+
+    signed_info = etree.Element("{%s}SignedInfo" % DS, nsmap={"ds": DS})
+    etree.SubElement(
+        signed_info, "{%s}CanonicalizationMethod" % DS,
+        Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#",
+    )
+    etree.SubElement(
+        signed_info, "{%s}SignatureMethod" % DS,
+        Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+    )
+    for uri, digest in (("#" + messaging_id, digest_xml(messaging)), ("#" + body_id, digest_xml(body))):
+        ref = etree.SubElement(signed_info, "{%s}Reference" % DS, URI=uri)
+        transforms = etree.SubElement(ref, "{%s}Transforms" % DS)
+        etree.SubElement(transforms, "{%s}Transform" % DS, Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#")
+        etree.SubElement(ref, "{%s}DigestMethod" % DS, Algorithm="http://www.w3.org/2001/04/xmlenc#sha256")
+        etree.SubElement(ref, "{%s}DigestValue" % DS).text = digest
+    ref = etree.SubElement(signed_info, "{%s}Reference" % DS, URI=attachment_content_id)
+    transforms = etree.SubElement(ref, "{%s}Transforms" % DS)
+    etree.SubElement(transforms, "{%s}Transform" % DS, Algorithm=ATTACHMENT_TRANSFORM)
+    etree.SubElement(ref, "{%s}DigestMethod" % DS, Algorithm="http://www.w3.org/2001/04/xmlenc#sha256")
+    etree.SubElement(ref, "{%s}DigestValue" % DS).text = digest_bytes(attachment)
+
+    canonical_signed_info = etree.tostring(signed_info, method="c14n", exclusive=True, with_comments=False)
+    key = serialization.load_pem_private_key(private_key_pem, password=None)
+    signature_value = key.sign(canonical_signed_info, padding.PKCS1v15(), hashes.SHA256())
+
+    signature = etree.Element("{%s}Signature" % DS, nsmap={"ds": DS})
+    signature.append(signed_info)
+    etree.SubElement(signature, "{%s}SignatureValue" % DS).text = base64.b64encode(signature_value).decode("ascii")
+    key_info = etree.SubElement(signature, "{%s}KeyInfo" % DS)
+    token_ref = etree.SubElement(key_info, "{%s}SecurityTokenReference" % WSSE)
+    ref = etree.SubElement(token_ref, "{%s}Reference" % WSSE, URI="#" + bst_id, ValueType=X509_VALUE)
+    security.append(signature)
+    return etree.tostring(root, encoding="utf-8", xml_declaration=True)
