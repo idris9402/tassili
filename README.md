@@ -1,90 +1,115 @@
-# 🧾 Tassili — Facturation électronique simple pour les PME
+# 🧾 Tassili — Moteur européen de facturation électronique
 
-**La facture électronique devient obligatoire en France.** Toutes les entreprises doivent pouvoir *recevoir* des factures électroniques depuis septembre 2026, et les PME / micro-entreprises devront les *émettre* à partir de septembre 2027 — au format structuré **EN 16931** (Factur-X, UBL ou CII), transmises via une plateforme agréée (PA).
+Tassili est un moteur open source pour construire et valider des factures électroniques européennes autour de EN 16931, UBL 2.1, CII et Factur-X.
 
-Des millions de TPE, artisans et indépendants facturent encore avec Word, Excel ou un PDF. **Tassili** transforme leurs factures en XML conforme, en vérifiant d'abord les erreurs qui feraient rejeter la facture.
+Le projet distingue volontairement :
+- le format et la conformité documentaire (EN 16931 / Peppol / Factur-X) ;
+- la couche pays (par exemple France : SIREN, SIRET, TVA FR) ;
+- l'acheminement légal via un opérateur / une plateforme disposant des autorisations nécessaires.
 
-```
- JSON / CSV / Excel  ──►  Tassili check  ──►  Tassili convert  ──►  XML CII (Factur-X EN 16931)
-                         (SIREN, TVA, totaux,                       prêt pour votre plateforme agréée
-                          mentions obligatoires)
-```
+Peppol BIS Billing 3.1.0 est une CIUS de EN 16931. Sa validation officielle est organisée par étapes : syntaxe UBL, EN 16931, puis règles CIUS/Peppol.
 
 ## Fonctionnalités
 
-- ✅ **Contrôles avant envoi** : SIREN (clé de Luhn), n° de TVA FR (clé calculée), taux de TVA français, catégories de TVA, dates, IBAN, adresses
-- 🧮 **Calcul exact** des totaux HT / TVA / TTC et ventilation par taux (arithmétique décimale, pas de flottants)
-- 📄 **Génération XML CII** profil EN 16931 (le XML embarqué dans un Factur-X)
-- 📦 **Mode lot** : un CSV exporté d'Excel → une facture XML par numéro
-- 🇫🇷 Messages d'erreur en français · zéro dépendance · Python 3.9+
+- Modèle européen de facture avec parties internationales
+- Calcul exact des totaux avec Decimal
+- Génération CII EN 16931
+- Génération UBL 2.1 Invoice / CreditNote
+- Support du profil Peppol dans le générateur UBL
+- PDF Factur-X avec XML embarqué
+- Import CSV par lots
+- Validation structurée UBL XSD → EN 16931 → Peppol
+- Rapport CLI ou JSON avec identifiants de règles
+- Tests automatisés
+- Artefacts officiels EN 16931 version 1.3.17 utilisés en CI
+- Validation Peppol BIS Billing 3.1.0 / 2026-Q4 en CI
 
 ## Installation
 
-```bash
-pip install -e .
-```
+    pip install -e .
+    pip install -e ".[validation]"
 
 ## Utilisation
 
-```bash
-tassili check examples/facture.json
-tassili convert examples/facture.json -o out/
-tassili batch examples/factures.csv --seller examples/vendeur.json -o out/
-```
+    tassili check examples/facture.json
+    tassili convert examples/facture.json -o out/
+    tassili batch examples/factures.csv --seller examples/vendeur.json -o out/
 
-```
-Facture F-2026-0042: OK  HT 2441.00 · TVA 477.91 · TTC 2918.91 EUR
-  → out/F-2026-0042.xml
-```
+### Validation UBL
 
-En Python :
+Pour une validation complète, fournir les artefacts officiels locaux :
 
-```python
-from tassili import Invoice, validate, to_cii
+    tassili validate out/peppol-ubl.xml --xsd path/to/UBL-Invoice-2.1.xsd --cen-xslt path/to/EN16931-UBL-validation.xslt --peppol-xslt path/to/PEPPOL-EN16931-UBL.xslt
 
-inv = Invoice.from_json("facture.json")
-report = validate(inv)
-if report["ok"]:
-    open("facture.xml", "wb").write(to_cii(inv))
-```
+Le résultat est INVALID si une des trois étapes n'a pas été exécutée. Cela évite de confondre XML bien formé avec facture conforme.
 
-## PDF Factur-X (optionnel, expérimental)
+Pour une intégration API :
 
-Le cœur n'a aucune dépendance. Pour produire en plus un **PDF Factur-X** (PDF lisible + XML embarqué, métadonnées PDF/A-3, polices intégrées) :
+    tassili validate out/peppol-ubl.xml --cen-xslt path/to/EN16931-UBL-validation.xslt --peppol-xslt path/to/PEPPOL-EN16931-UBL.xslt --json
 
-```bash
-pip install -e ".[pdf]"
-tassili convert examples/facture.json -o out/ --pdf     # → out/F-2026-0042.xml + .pdf
-tassili batch examples/factures.csv --seller examples/vendeur.json -o out/ --pdf
-tassili extract out/F-2026-0042.pdf                     # affiche le XML embarqué
-```
+## PDF Factur-X
 
-⚠️ Non encore validé avec veraPDF (conformité PDF/A-3) ni avec le Schematron officiel EN 16931 : ne pas considérer comme conforme sans validation externe.
+    pip install -e ".[pdf]"
+    tassili convert examples/facture.json -o out/ --pdf
+    tassili extract out/F-2026-0042.pdf
 
-## Tassili Cloud (payant)
+La génération PDF est distincte de la validation de conformité. Un PDF produit par Tassili ne doit pas être présenté comme certifié sans validation externe effective.
 
-Le cœur reste gratuit et open source (MIT). **Tassili Cloud** ajoute :
+## Architecture
 
-- 🌐 Interface web : créer une facture en 1 minute, sans rien installer
-- 📎 PDF Factur-X **certifié conforme** (validation PDF/A-3 + Schematron EN 16931 à chaque envoi), modèles de facture personnalisés (logo, mentions)
-- 🔌 Connexion directe aux plateformes agréées (PA) pour l'envoi et la réception
-- 📥 Import depuis Excel, Sage, EBP, QuickBooks · archivage légal 10 ans
-- 👨‍💼 Espace expert-comptable multi-clients
-
-| Offre | Prix | Pour |
-|---|---|---|
-| Open Source | Gratuit | Développeurs |
-| Solo | 9 € / mois | Indépendants, auto-entrepreneurs — 50 factures |
-| PME | 29 € / mois | Petites entreprises — illimité |
-| Cabinet | 99 € / mois | Experts-comptables — 50 clients |
+    JSON / CSV / API
+            |
+            v
+      Tassili Core
+       /    |    \
+      v     v     v
+    CII    UBL    Factur-X PDF
+      |     |          |
+      v     v          v
+    EN16931 XSD     PDF/A + XML
+            |
+            v
+       Peppol BIS 3.1.0
+            |
+            v
+    plateforme de transmission
 
 ## Feuille de route
-- [ ] Export UBL 2.1
-- [ ] PDF Factur-X (extra optionnel)
-- [ ] Validation Schematron officielle EN 16931
-- [ ] Réception et lecture des factures fournisseurs
 
-> ⚠️ Tassili prépare des fichiers conformes au format ; l'envoi légal passe par une plateforme agréée. Vérifiez toujours avec votre expert-comptable.
+- [x] Modèle européen
+- [x] CII EN 16931
+- [x] UBL 2.1 Invoice / CreditNote
+- [x] Générateur Peppol UBL de base
+- [x] Moteur de validation structuré
+- [x] Rapport JSON
+- [x] CI EN 16931 / Peppol
+- [ ] Validation CII complète intégrée au même moteur
+- [ ] Validation Factur-X PDF/A-3 + XML + profil
+- [ ] Couche France complète
+- [ ] API HTTP
+- [ ] Authentification et comptes
+- [ ] Stockage/archivage
+- [ ] Import Excel
+- [ ] Interface web Tassili Cloud
+- [ ] Intégration avec un opérateur autorisé pour l'émission/réception
+- [ ] Tests de conformité externes avant toute revendication de certification
+
+## Tassili Cloud
+
+Le cœur open source peut rester gratuit. Une future version Cloud pourra ajouter :
+- création et gestion des factures ;
+- clients, produits et modèles ;
+- PDF Factur-X ;
+- API ;
+- import Excel ;
+- archivage ;
+- comptes multi-utilisateurs ;
+- connexion à un opérateur de transmission approprié.
+
+Les prix commerciaux seront définis après validation du MVP.
 
 ## Licence
+
 MIT
+
+Les artefacts officiels EN 16931 sont distribués sous EUPL 1.2. Tassili ne les vend ni ne les présente comme sa propre œuvre ; la CI les récupère comme dépendances de validation externes.
