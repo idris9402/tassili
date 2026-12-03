@@ -6,6 +6,7 @@ releases and compiles the required Schematron stylesheets.
 
 EN16931_VERSION = "1.3.17"
 UBL_VERSION = "2.1"
+UBL_XSD_SOURCE = "https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip"
 PEPPOL_BIS_BILLING_VERSION = "3.1.0"
 PEPPOL_RELEASE = "2026-Q4"
 PEPPOL_RELEASE_BRANCH = "2026-Q4-MR"
@@ -23,6 +24,7 @@ VALIDATION_STAGES = ("XML", "SYNTAX-XSD", "EN16931", "PEPPOL")
 __all__ = [
     "EN16931_VERSION",
     "UBL_VERSION",
+    "UBL_XSD_SOURCE",
     "PEPPOL_BIS_BILLING_VERSION",
     "PEPPOL_RELEASE",
     "PEPPOL_RELEASE_BRANCH",
