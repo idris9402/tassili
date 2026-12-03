@@ -79,3 +79,11 @@ def test_sbdh_uses_peppol_identifier_policy():
     assert scopes[0].findtext("s:InstanceIdentifier", namespaces=ns) == route.document_type_id
     assert scopes[1].findtext("s:Identifier", namespaces=ns) == "cenbii-procid-ubl"
     assert scopes[1].findtext("s:InstanceIdentifier", namespaces=ns) == route.process_id
+
+
+def test_smp_signature_verification_fails_closed_without_trust():
+    from tassili.peppol import verify_smp_metadata_signature
+    import pytest
+
+    with pytest.raises(ValueError, match="trusted CA bundle"):
+        verify_smp_metadata_signature(b"<root/>", b"")
