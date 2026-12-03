@@ -288,6 +288,70 @@ def list_products(identity: Dict[str, Any] = Depends(require_org_access)):
     return store.list_records("products", identity["_organization_id"])
 
 
+@app.post("/v1/documents")
+def archive_document(
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    filename = str(payload.get("filename", "")).strip()
+    mime_type = str(payload.get("mime_type", "application/octet-stream")).strip()
+    document_type = str(payload.get("document_type", "other")).strip()
+    content_b64 = str(payload.get("content_base64", ""))
+    invoice_id = str(payload.get("invoice_id", "")).strip() or None
+    if not filename or not content_b64:
+        raise HTTPException(status_code=422, detail="filename and content_base64 are required")
+    try:
+        content = base64.b64decode(content_b64, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="content_base64 is invalid") from exc
+    if not content:
+        raise HTTPException(status_code=422, detail="document content is empty")
+    if len(content) > MAX_BODY_SIZE:
+        raise HTTPException(status_code=413, detail="document too large")
+    try:
+        return store.create_document(
+            identity["_organization_id"], filename, mime_type, document_type, content,
+            identity.get("email", "user"), invoice_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="invoice or organization not found") from exc
+
+
+@app.get("/v1/documents")
+def list_documents(
+    invoice_id: Optional[str] = None,
+    identity: Dict[str, Any] = Depends(require_org_access),
+):
+    return store.list_documents(identity["_organization_id"], invoice_id)
+
+
+@app.get("/v1/documents/{document_id}")
+def get_document(
+    document_id: str,
+    identity: Dict[str, Any] = Depends(require_org_access),
+):
+    document = store.get_document(identity["_organization_id"], document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="document not found")
+    return {
+        "id": document["id"], "invoice_id": document["invoice_id"],
+        "filename": document["filename"], "mime_type": document["mime_type"],
+        "document_type": document["document_type"], "sha256": document["sha256"],
+        "size_bytes": document["size_bytes"], "created_at": document["created_at"],
+        "content_base64": base64.b64encode(document["content"]).decode("ascii"),
+    }
+
+
+@app.get("/v1/audit-log")
+def audit_log(
+    limit: int = 100,
+    identity: Dict[str, Any] = Depends(require_org_access),
+):
+    return store.list_audit_log(identity["_organization_id"], limit)
+
+
 @app.post("/v1/invoices")
 def create_invoice(
     request: Request,
