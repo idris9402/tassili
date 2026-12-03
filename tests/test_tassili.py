@@ -4,7 +4,7 @@ import json
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 
-from tassili import Invoice, validate, to_cii, siren_ok, fr_vat_ok, fr_vat_from_siren
+from tassili import Invoice, validate, to_cii, siren_ok, fr_vat_ok, fr_vat_from_siren, gln_ok
 from tassili.cii import NS
 from tassili.csv_import import load_csv
 
@@ -79,3 +79,10 @@ def test_french_siret_validation():
     assert siren_ok("123456782")
     assert siret_ok("12345678200002")
     assert not siret_ok("12345678200003")
+
+
+def test_peppol_gln_validation():
+    assert gln_ok("1234567890128")
+    assert gln_ok("9876543210982")
+    assert not gln_ok("9876543210987")
+
