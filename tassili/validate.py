@@ -1,10 +1,7 @@
-"""Business-rule checks before an invoice is sent.
-
-Messages are in French because the target users are French SMEs.
-"""
+"""Business-rule checks for European e-invoicing, with a French profile."""
 import re
 from decimal import Decimal
-from typing import List
+from typing import List, Optional
 
 from .model import Invoice, Party
 
@@ -30,6 +27,18 @@ def siren_ok(siren: str) -> bool:
     return bool(re.fullmatch(r"\d{9}", siren or "")) and luhn_ok(siren)
 
 
+def siret_ok(siret: str) -> bool:
+    return bool(re.fullmatch(r"\d{14}", siret or "")) and luhn_ok(siret)
+
+def gln_ok(gln: str) -> bool:
+    """Validate a 13-digit GS1 GLN using its modulo-10 check digit."""
+    if not re.fullmatch(r"\d{13}", gln or ""):
+        return False
+    digits = [int(ch) for ch in gln[:-1]][::-1]
+    weighted = sum(d * (3 if i % 2 == 0 else 1) for i, d in enumerate(digits))
+    return (10 - (weighted % 10)) % 10 == int(gln[-1])
+
+
 def fr_vat_from_siren(siren: str) -> str:
     key = (12 + 3 * (int(siren) % 97)) % 97
     return f"FR{key:02d}{siren}"
@@ -40,56 +49,81 @@ def fr_vat_ok(vat: str) -> bool:
     return bool(m) and fr_vat_from_siren(m.group(2)) == vat
 
 
-def _party(p: Party, role: str, errors: List[str], warnings: List[str], vat_required: bool):
+def _party(p: Party, role: str, errors: List[str], warnings: List[str], vat_required: bool, french: bool, peppol: bool):
     if not p.name.strip():
         errors.append(f"{role} : raison sociale manquante")
-    if p.country == "FR":
+    if french and p.country.upper() == "FR":
         if not p.siren:
             errors.append(f"{role} : SIREN obligatoire pour une entreprise française")
         elif not siren_ok(p.siren):
             errors.append(f"{role} : SIREN invalide ({p.siren})")
+        if p.siret:
+            if not siret_ok(p.siret):
+                errors.append(f"{role} : SIRET invalide ({p.siret})")
+            elif p.siren and p.siret[:9] != p.siren:
+                errors.append(f"{role} : le SIRET ne correspond pas au SIREN ({p.siret})")
         if p.vat_id and not fr_vat_ok(p.vat_id):
-            errors.append(f"{role} : numéro de TVA invalide ({p.vat_id}) — attendu {fr_vat_from_siren(p.siren) if p.siren and siren_ok(p.siren) else 'FRxx + SIREN'}")
+            expected = fr_vat_from_siren(p.siren) if p.siren and siren_ok(p.siren) else "FRxx + SIREN"
+            errors.append(f"{role} : numéro de TVA invalide ({p.vat_id}) — attendu {expected}")
     if vat_required and not p.vat_id:
         errors.append(f"{role} : numéro de TVA intracommunautaire manquant")
     if not (p.address and p.postcode and p.city):
         errors.append(f"{role} : adresse incomplète (adresse, code postal, ville)")
-    if not p.email:
-        warnings.append(f"{role} : adresse électronique conseillée pour l'acheminement")
+    if peppol:
+        if not p.endpoint_id:
+            errors.append(f"{role} : EndpointID obligatoire pour Peppol")
+        if not p.endpoint_scheme:
+            errors.append(f"{role} : schemeID EndpointID obligatoire pour Peppol")
+        elif p.endpoint_scheme == "0088" and not gln_ok(p.endpoint_id):
+            errors.append(f"{role} : EndpointID GLN invalide pour le schemeID 0088 ({p.endpoint_id})")
 
 
-def validate(inv: Invoice) -> dict:
+def validate(inv: Invoice, profile: Optional[str] = None) -> dict:
+    profile = profile or inv.profile or "eu"
+    if profile not in {"eu", "fr", "peppol"}:
+        raise ValueError("profile must be 'eu', 'fr', or 'peppol'")
+
     errors: List[str] = []
     warnings: List[str] = []
+    french = profile == "fr"
+    peppol = profile == "peppol"
 
     if not inv.number.strip():
         errors.append("Numéro de facture manquant (BT-1)")
+    if not inv.issue_date:
+        errors.append("Date d'émission manquante (BT-2)")
     if inv.type_code not in {"380", "381", "384", "389"}:
         errors.append(f"Type de document inconnu : {inv.type_code}")
+    if not re.fullmatch(r"[A-Z]{3}", inv.currency or ""):
+        errors.append("Code devise invalide (BT-5)")
     if inv.due_date and inv.due_date < inv.issue_date:
         errors.append("La date d'échéance est antérieure à la date d'émission")
-    if not inv.due_date:
-        warnings.append("Date d'échéance absente (mentions obligatoires de paiement)")
-
-    has_vat = any(l.vat_category == "S" for l in inv.lines)
-    _party(inv.seller, "Vendeur", errors, warnings, vat_required=has_vat)
-    _party(inv.buyer, "Acheteur", errors, warnings,
-           vat_required=any(l.vat_category == "AE" for l in inv.lines))
-
     if not inv.lines:
         errors.append("La facture doit contenir au moins une ligne")
+
+    has_vat = any(l.vat_category == "S" for l in inv.lines)
+    _party(inv.seller, "Vendeur", errors, warnings, vat_required=has_vat, french=french, peppol=peppol)
+    _party(inv.buyer, "Acheteur", errors, warnings,
+           vat_required=any(l.vat_category == "AE" for l in inv.lines),
+           french=french, peppol=peppol)
+
+    if peppol and not inv.buyer_reference and not inv.order_reference:
+        errors.append("Peppol : buyer_reference ou order_reference obligatoire")
+
     for i, l in enumerate(inv.lines, 1):
         if not l.description.strip():
             errors.append(f"Ligne {i} : désignation manquante")
-        if l.quantity == 0:
-            errors.append(f"Ligne {i} : quantité nulle")
+        if l.quantity <= 0:
+            errors.append(f"Ligne {i} : quantité doit être positive")
+        if l.unit_price < 0:
+            errors.append(f"Ligne {i} : prix unitaire négatif")
         if l.vat_category not in VALID_CATEGORIES:
             errors.append(f"Ligne {i} : catégorie de TVA inconnue ({l.vat_category})")
         if l.vat_category == "S" and l.vat_rate == 0:
             errors.append(f"Ligne {i} : catégorie S avec un taux de 0 %")
         if l.vat_category != "S" and l.vat_rate != 0:
             errors.append(f"Ligne {i} : catégorie {l.vat_category} exige un taux de 0 %")
-        if inv.seller.country == "FR" and l.vat_rate not in VALID_RATES_FR:
+        if french and inv.seller.country.upper() == "FR" and l.vat_rate not in VALID_RATES_FR:
             warnings.append(f"Ligne {i} : taux {l.vat_rate} % inhabituel en France")
         if l.vat_category in {"E", "AE", "K", "G"} and not inv.note:
             warnings.append(f"Ligne {i} : ajoutez la mention d'exonération dans la note")

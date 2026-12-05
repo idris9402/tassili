@@ -23,8 +23,24 @@
     "email": "compta@client-demo.fr"
   },
   "lines": [
-    {"description": "Développement site web", "quantity": 5, "unit_price": 450, "vat_rate": 20},
-    {"description": "Hébergement annuel", "quantity": 1, "unit_price": 120, "vat_rate": 20},
-    {"description": "Livre technique", "quantity": 2, "unit_price": 35.5, "vat_rate": 5.5}
-  ]
+    {
+      "description": "Développement site web",
+      "quantity": 5,
+      "unit_price": 450,
+      "vat_rate": 20
+    },
+    {
+      "description": "Hébergement annuel",
+      "quantity": 1,
+      "unit_price": 120,
+      "vat_rate": 20
+    },
+    {
+      "description": "Livre technique",
+      "quantity": 2,
+      "unit_price": 35.5,
+      "vat_rate": 5.5
+    }
+  ],
+  "profile": "fr"
 }

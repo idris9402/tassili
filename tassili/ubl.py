@@ -1,0 +1,170 @@
+"""UBL 2.1 serialization for EN 16931 and Peppol BIS Billing."""
+from decimal import Decimal
+from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
+
+UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+
+register_namespace("", UBL)
+register_namespace("cac", CAC)
+register_namespace("cbc", CBC)
+
+EN16931_CUSTOMIZATION_ID = "urn:cen.eu:en16931:2017"
+PEPPOL_CUSTOMIZATION_ID = (
+    "urn:cen.eu:en16931:2017#compliant#"
+    "urn:fdc:peppol.eu:2017:poacc:billing:3.0"
+)
+PEPPOL_PROFILE_ID = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
+
+
+def _e(parent, tag, text=None, **attrs):
+    node = SubElement(parent, f"{{{CBC}}}{tag}", attrs)
+    node.text = None if text is None else str(text)
+    return node
+
+
+def _a(parent, tag):
+    return SubElement(parent, f"{{{CAC}}}{tag}")
+
+
+def _amount(parent, tag, value, currency):
+    return _e(parent, tag, f"{Decimal(value):.2f}", currencyID=currency)
+
+
+def _party(parent, name, party, require_endpoint=False):
+    if require_endpoint and (not party.endpoint_id or not party.endpoint_scheme):
+        raise ValueError(f"{name} requires endpoint_id and endpoint_scheme")
+
+    aggregate = _a(parent, name)
+    p = _a(aggregate, "Party")
+
+    if party.endpoint_id:
+        attrs = {}
+        if party.endpoint_scheme:
+            attrs["schemeID"] = party.endpoint_scheme
+        _e(p, "EndpointID", party.endpoint_id, **attrs)
+
+    party_name = _a(p, "PartyName")
+    _e(party_name, "Name", party.name)
+
+    address = _a(p, "PostalAddress")
+    _e(address, "StreetName", party.address)
+    _e(address, "CityName", party.city)
+    _e(address, "PostalZone", party.postcode)
+    country = _a(address, "Country")
+    _e(country, "IdentificationCode", party.country.upper())
+
+    if party.vat_id:
+        tax = _a(p, "PartyTaxScheme")
+        _e(tax, "CompanyID", party.vat_id)
+        scheme = _a(tax, "TaxScheme")
+        _e(scheme, "ID", "VAT")
+
+    legal = _a(p, "PartyLegalEntity")
+    _e(legal, "RegistrationName", party.name)
+    if party.siren:
+        _e(legal, "CompanyID", party.siren)
+
+    return aggregate
+
+
+def to_ubl(invoice):
+    """Serialize an Invoice/CreditNote to UBL 2.1."""
+    peppol = invoice.profile == "peppol"
+    if peppol:
+        if not invoice.buyer_reference and not invoice.order_reference:
+            raise ValueError("Peppol requires buyer_reference or order_reference")
+        if not invoice.seller.endpoint_id or not invoice.buyer.endpoint_id:
+            raise ValueError("Peppol requires seller and buyer endpoint_id")
+        if not invoice.seller.endpoint_scheme or not invoice.buyer.endpoint_scheme:
+            raise ValueError("Peppol requires endpoint_scheme")
+
+    credit = invoice.type_code == "381"
+    rootns = CN if credit else UBL
+    root = Element(f"{{{rootns}}}{'CreditNote' if credit else 'Invoice'}")
+
+    _e(
+        root,
+        "CustomizationID",
+        PEPPOL_CUSTOMIZATION_ID if peppol else EN16931_CUSTOMIZATION_ID,
+    )
+    if peppol:
+        _e(root, "ProfileID", PEPPOL_PROFILE_ID)
+
+    _e(root, "ID", invoice.number)
+    _e(root, "IssueDate", invoice.issue_date.isoformat())
+    _e(root, "CreditNoteTypeCode" if credit else "InvoiceTypeCode", invoice.type_code)
+    _e(root, "DocumentCurrencyCode", invoice.currency)
+
+    if invoice.buyer_reference:
+        _e(root, "BuyerReference", invoice.buyer_reference)
+    if invoice.order_reference:
+        order = _a(root, "OrderReference")
+        _e(order, "ID", invoice.order_reference)
+    if invoice.note:
+        _e(root, "Note", invoice.note)
+
+    _party(root, "AccountingSupplierParty", invoice.seller, require_endpoint=peppol)
+    _party(root, "AccountingCustomerParty", invoice.buyer, require_endpoint=peppol)
+
+    if invoice.due_date:
+        _e(root, "DueDate", invoice.due_date.isoformat())
+
+    if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id:
+        payment = _a(root, "PaymentMeans")
+        _e(payment, "PaymentMeansCode", invoice.payment_means_code or "58")
+        if invoice.payment_id:
+            _e(payment, "PaymentID", invoice.payment_id)
+        if invoice.payment_iban:
+            account = _a(payment, "PayeeFinancialAccount")
+            _e(account, "ID", invoice.payment_iban)
+            if invoice.payment_bic:
+                branch = _a(account, "FinancialInstitutionBranch")
+                _e(branch, "ID", invoice.payment_bic)
+
+    tax_total = _a(root, "TaxTotal")
+    _amount(tax_total, "TaxAmount", invoice.total_vat, invoice.currency)
+
+    for (category, rate), values in invoice.vat_breakdown().items():
+        subtotal = _a(tax_total, "TaxSubtotal")
+        _amount(subtotal, "TaxableAmount", values["base"], invoice.currency)
+        _amount(subtotal, "TaxAmount", values["tax"], invoice.currency)
+        tax_category = _a(subtotal, "TaxCategory")
+        _e(tax_category, "ID", category)
+        _e(tax_category, "Percent", f"{rate:.2f}")
+        tax_scheme = _a(tax_category, "TaxScheme")
+        _e(tax_scheme, "ID", "VAT")
+
+    monetary = _a(root, "LegalMonetaryTotal")
+    _amount(monetary, "LineExtensionAmount", invoice.total_net, invoice.currency)
+    _amount(monetary, "TaxExclusiveAmount", invoice.total_net, invoice.currency)
+    _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, invoice.currency)
+    _amount(monetary, "PayableAmount", invoice.total_gross, invoice.currency)
+
+    for index, line in enumerate(invoice.lines, 1):
+        line_node = _a(root, "CreditNoteLine" if credit else "InvoiceLine")
+        _e(line_node, "ID", index)
+        _e(
+            line_node,
+            "CreditedQuantity" if credit else "InvoicedQuantity",
+            line.quantity,
+            unitCode=line.unit,
+        )
+        _amount(line_node, "LineExtensionAmount", line.net, invoice.currency)
+
+        item = _a(line_node, "Item")
+        _e(item, "Description", line.description)
+        _e(item, "Name", line.description)
+
+        tax_category = _a(item, "ClassifiedTaxCategory")
+        _e(tax_category, "ID", line.vat_category)
+        _e(tax_category, "Percent", f"{line.vat_rate:.2f}")
+        tax_scheme = _a(tax_category, "TaxScheme")
+        _e(tax_scheme, "ID", "VAT")
+
+        price = _a(line_node, "Price")
+        _amount(price, "PriceAmount", line.unit_price, invoice.currency)
+
+    return tostring(root, encoding="utf-8", xml_declaration=True)

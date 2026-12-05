@@ -5,15 +5,27 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tassili"
 version = "0.1.0"
-description = "Facturation électronique simple pour les PME françaises (EN 16931 / Factur-X CII)."
+description = "European e-invoicing engine for EN 16931, UBL, CII and Factur-X."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
 dependencies = []
-keywords = ["facture", "e-invoicing", "factur-x", "en16931", "cii", "france"]
+keywords = ["invoice", "e-invoicing", "factur-x", "en16931", "cii", "ubl", "peppol"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "lxml>=5", "saxonche>=12", "cryptography>=44", "signxml>=4", "fastapi>=0.115", "httpx>=0.27"]
+pdf = ["pikepdf>=9", "reportlab>=4"]
+validation = ["lxml>=5", "saxonche>=12"]
+peppol = ["dnspython>=2.6", "cryptography>=44", "signxml>=4"]
+api = ["fastapi>=0.115", "uvicorn>=0.32"]
+postgres = ["psycopg[binary]>=3.2,<3.3"]
+excel = ["openpyxl>=3.1"]
 
 [project.scripts]
 tassili = "tassili.cli:main"
+
+[tool.setuptools]
+packages = ["tassili"]
+
+[tool.setuptools.package-data]
+tassili = ["fonts/*"]

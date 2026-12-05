@@ -1,0 +1,116 @@
+from tassili.store import Store
+
+
+def test_store_organization_and_invoice(tmp_path):
+    store = Store(str(tmp_path / "tassili.db"))
+    org = store.create_organization("Demo", "fr", "owner@example.test")
+    assert org["country"] == "FR"
+
+    user = store.add_user(org["id"], "accountant@example.test", "accountant")
+    assert user["role"] == "accountant"
+
+    customer = store.create_record(
+        "customers",
+        org["id"],
+        "Client",
+        {"vat_id": "FR00149876543"},
+        "test",
+    )
+    assert customer["name"] == "Client"
+    assert store.list_records("customers", org["id"])[0]["vat_id"] == "FR00149876543"
+
+    invoice = {
+        "number": "INV-1",
+        "profile": "fr",
+        "seller": {"name": "Seller"},
+        "buyer": {"name": "Buyer"},
+        "lines": [],
+    }
+    saved = store.create_invoice(org["id"], invoice, "validated", "test")
+    assert saved["number"] == "INV-1"
+    assert store.list_invoices(org["id"])[0]["status"] == "validated"
+
+
+def test_store_user_auth_and_session(tmp_path):
+    store = Store(str(tmp_path / "auth.db"))
+    org = store.create_organization("Secure Demo", "fr", "owner@example.test", "correct horse battery")
+    user = store.authenticate_user("owner@example.test", "correct horse battery")
+    assert user is not None
+    assert user["organization_id"] == org["id"]
+
+    token = store.create_session(user["id"])
+    session_user = store.get_session_user(token)
+    assert session_user is not None
+    assert session_user["email"] == "owner@example.test"
+
+    store.revoke_session(token)
+    assert store.get_session_user(token) is None
+
+
+def test_store_password_bootstrap(tmp_path):
+    store = Store(str(tmp_path / "bootstrap.db"))
+    org = store.create_organization("Legacy Demo", "fr", "legacy@example.test")
+    assert store.authenticate_user("legacy@example.test", "correct horse battery") is None
+    assert store.set_user_password(org["id"], "legacy@example.test", "correct horse battery")
+    assert store.authenticate_user("legacy@example.test", "correct horse battery") is not None
+
+
+def test_store_document_archive_and_audit(tmp_path):
+    store = Store(str(tmp_path / "archive.db"))
+    org = store.create_organization("Archive Demo", "fr", "owner@example.test", "correct horse battery")
+    doc = store.create_document(
+        org["id"], "invoice.pdf", "application/pdf", "invoice", b"PDF-DATA", "owner@example.test"
+    )
+    assert doc["size_bytes"] == 8
+    assert len(doc["sha256"]) == 64
+    listed = store.list_documents(org["id"])
+    assert listed[0]["filename"] == "invoice.pdf"
+    stored = store.get_document(org["id"], doc["id"])
+    assert stored["content"] == b"PDF-DATA"
+    audit = store.list_audit_log(org["id"])
+    assert any(item["action"] == "archive" and item["entity_type"] == "document" for item in audit)
+
+
+def test_render_archives_generated_documents(tmp_path, monkeypatch):
+    monkeypatch.setenv("TASSILI_DB_PATH", str(tmp_path / "api.db"))
+    from fastapi.testclient import TestClient
+    import importlib
+    api = importlib.import_module("tassili.api")
+    api.store = Store(str(tmp_path / "api.db"))
+    org = api.store.create_organization("Render Demo", "fr", "owner@example.test", "correct horse battery")
+    token = api.store.create_session(org["owner_user_id"])
+    client = TestClient(api.app)
+    payload = {
+        "number": "ARCH-1", "issue_date": "2026-12-03",
+        "seller": {"name": "Seller", "country": "FR", "siren": "123456782", "vat_id": "FR11123456782",
+                   "address": "12 rue de la République", "postcode": "69002", "city": "Lyon"},
+        "buyer": {"name": "Buyer", "country": "FR", "siren": "987654324", "vat_id": "FR14987654324",
+                  "address": "5 avenue des Champs", "postcode": "75008", "city": "Paris"},
+        "lines": [{"description": "Service", "quantity": 1, "unit_price": 100, "vat_rate": 20, "unit": "C62", "vat_category": "S"}],
+        "currency": "EUR", "profile": "eu",
+    }
+    headers = {"Authorization": "Bearer " + token, "X-Organization-ID": org["id"]}
+    created = client.post("/v1/invoices", json=payload, headers=headers)
+    assert created.status_code == 200
+    invoice_id = created.json()["id"]
+    rendered = client.post(f"/v1/invoices/{invoice_id}/render", headers=headers)
+    assert rendered.status_code == 200
+    docs = api.store.list_documents(org["id"], invoice_id)
+    assert {d["document_type"] for d in docs} >= {"cii", "ubl"}
+
+
+def test_invoice_status_transitions(tmp_path):
+    store = Store(str(tmp_path / "status.db"))
+    org = store.create_organization("Status Demo", "FR", "owner@example.test", "correct horse battery")
+    inv = {"number": "LIFE-1", "profile": "eu"}
+    created = store.create_invoice(org["id"], inv, "draft", "owner@example.test")
+    invoice_id = created["id"]
+    assert store.transition_invoice(org["id"], invoice_id, "validated", "owner@example.test")["status"] == "validated"
+    assert store.transition_invoice(org["id"], invoice_id, "rendered", "owner@example.test")["status"] == "rendered"
+    assert store.transition_invoice(org["id"], invoice_id, "archived", "owner@example.test")["status"] == "archived"
+    assert store.transition_invoice(org["id"], invoice_id, "sent", "owner@example.test")["status"] == "sent"
+    try:
+        store.transition_invoice(org["id"], invoice_id, "draft", "owner@example.test")
+        assert False, "sent invoice must not move backwards"
+    except ValueError:
+        pass

@@ -1,0 +1,42 @@
+{
+  "number": "INV-PEPPOL-001",
+  "issue_date": "2026-12-03",
+  "seller": {
+    "name": "Tassili Supplier",
+    "siren": "123456789",
+    "vat_id": "FR32123456789",
+    "address": "1 Rue du Commerce",
+    "postcode": "75001",
+    "city": "Paris",
+    "country": "FR",
+    "endpoint_id": "1234567890128",
+    "endpoint_scheme": "0088"
+  },
+  "buyer": {
+    "name": "European Buyer",
+    "vat_id": "FR00149876543",
+    "address": "2 Rue Europe",
+    "postcode": "69001",
+    "city": "Lyon",
+    "country": "FR",
+    "endpoint_id": "9876543210982",
+    "endpoint_scheme": "0088"
+  },
+  "lines": [
+    {
+      "description": "Consulting service",
+      "quantity": 2,
+      "unit_price": 100,
+      "vat_rate": 20,
+      "unit": "C62",
+      "vat_category": "S"
+    }
+  ],
+  "currency": "EUR",
+  "type_code": "380",
+  "buyer_reference": "BR-2026-001",
+  "payment_iban": "FR7630006000011234567890189",
+  "payment_bic": "BNPAFRPP",
+  "payment_means_code": "58",
+  "profile": "peppol"
+}

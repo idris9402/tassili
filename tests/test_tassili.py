@@ -4,7 +4,7 @@ import json
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 
-from tassili import Invoice, validate, to_cii, siren_ok, fr_vat_ok, fr_vat_from_siren
+from tassili import Invoice, validate, to_cii, siren_ok, fr_vat_ok, fr_vat_from_siren, gln_ok
 from tassili.cii import NS
 from tassili.csv_import import load_csv
 
@@ -70,3 +70,29 @@ def test_csv_batch():
     assert [i.number for i in invs] == ["F-2026-0100", "F-2026-0101"]
     assert invs[0].total_net == Decimal("490.00")
     assert all(validate(i)["ok"] for i in invs)
+
+
+
+def test_french_siret_validation():
+    from tassili import siren_ok, siret_ok
+
+    assert siren_ok("123456782")
+    assert siret_ok("12345678200002")
+    assert not siret_ok("12345678200003")
+
+
+def test_peppol_gln_validation():
+    assert gln_ok("1234567890128")
+    assert gln_ok("9876543210982")
+    assert not gln_ok("9876543210987")
+
+
+
+def test_safe_filename_blocks_path_traversal():
+    from tassili.cli import safe_filename
+
+    assert safe_filename("F-2026-0042") == "F-2026-0042"
+    assert safe_filename("F/2026/1") == "F_2026_1"
+    assert "/" not in safe_filename("../../etc/passwd")
+    assert not safe_filename("../../etc/passwd").startswith(".")
+    assert safe_filename("   ") == "facture"
