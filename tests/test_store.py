@@ -82,8 +82,10 @@ def test_render_archives_generated_documents(tmp_path, monkeypatch):
     client = TestClient(api.app)
     payload = {
         "number": "ARCH-1", "issue_date": "2026-12-03",
-        "seller": {"name": "Seller", "country": "FR"},
-        "buyer": {"name": "Buyer", "country": "FR"},
+        "seller": {"name": "Seller", "country": "FR", "siren": "123456782", "vat_id": "FR11123456782",
+                   "address": "12 rue de la République", "postcode": "69002", "city": "Lyon"},
+        "buyer": {"name": "Buyer", "country": "FR", "siren": "987654324", "vat_id": "FR14987654324",
+                  "address": "5 avenue des Champs", "postcode": "75008", "city": "Paris"},
         "lines": [{"description": "Service", "quantity": 1, "unit_price": 100, "vat_rate": 20, "unit": "C62", "vat_category": "S"}],
         "currency": "EUR", "profile": "eu",
     }
