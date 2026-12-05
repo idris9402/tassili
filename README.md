@@ -1,5 +1,58 @@
 # 🧾 Tassili — Moteur européen de facturation électronique
 
+**🇬🇧 English** · [🇫🇷 Français](#standards-suivis)
+
+## Tassili in English
+
+Tassili is an open-source Python engine to **check invoice data and generate European e-invoices**: EN 16931 XML in **UBL 2.1** and **UN/CEFACT CII**, and **Factur-X** PDF (a PDF with the XML embedded). It starts with France: SIREN, French VAT number, VAT rates and categories. The invoice model supports international parties, but country-specific rules beyond France are not done yet.
+
+### What it does
+
+- **Checks an invoice before it is sent**: SIREN (Luhn) and SIRET consistency, French VAT number (key computed from the SIREN), complete address, issue and due dates, VAT categories, IBAN format. Error messages are in French.
+- **Exact totals** with `Decimal`, never floats.
+- **Generates EN 16931 XML**: CII from the command line, CII and UBL 2.1 (Invoice and CreditNote) from the Python API.
+- **Factur-X PDF** with the XML embedded (optional extra).
+- **Batch import** from CSV or Excel, one invoice file per number.
+- **Optional validation** of generated XML against the official artifacts: XSD, then EN 16931, then Peppol rules. The result is `INVALID` if a mandatory step was not run, so well-formed XML is never reported as compliant.
+
+### Quick start
+
+```bash
+git clone https://github.com/idris9402/tassili && cd tassili
+pip install -e .                 # core: no dependencies, Python 3.9+
+
+tassili check examples/facture.json
+tassili convert examples/facture.json -o out/            # writes CII XML
+tassili batch examples/factures.csv --seller examples/vendeur.json -o out/
+```
+
+Optional extras: `".[validation]"`, `".[pdf]"`, `".[excel]"`, `".[api]"`.
+
+As a library:
+
+```python
+import json
+from tassili import Invoice, validate, to_cii, to_ubl
+
+inv = Invoice.from_dict(json.load(open("examples/facture.json", encoding="utf-8")))
+report = validate(inv)           # {"ok": True, "errors": [], "warnings": []}
+cii_xml = to_cii(inv)            # bytes
+ubl_xml = to_ubl(inv)            # bytes
+```
+
+### What it is not
+
+- It **does not send invoices**. Legal transmission goes through an approved platform; always check with your accountant.
+- It **does not certify anything**. A generated PDF or XML must not be presented as certified without external validation.
+- The **Peppol / AS4 preparation code and the HTTP API are experimental** and have not been independently audited (see [SECURITY.md](SECURITY.md)). Tassili is not a Peppol Access Point.
+
+### Contributing
+
+Issues and pull requests are welcome, in English or French. See [CONTRIBUTING.md](CONTRIBUTING.md) (French) for the setup and rules: a test with every behaviour change, `Decimal` for money, no new dependency in the core.
+
+---
+
+
 Tassili est un moteur open source pour construire et valider des factures électroniques européennes autour de EN 16931, UBL 2.1, CII et Factur-X.
 
 ## Standards suivis
