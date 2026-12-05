@@ -193,8 +193,15 @@ def build_as4_soap_envelope(
 
     This intentionally stops before WS-Security signing/encryption and MIME
     packaging; those steps require an Access Point's Peppol PKI credentials.
+
+    ``initiator_ap_id`` and ``responder_ap_id`` are the access-point identifiers
+    (the common name of each AP's Peppol certificate). The Peppol AS4 profile
+    requires them as ``PartyId`` of type ``urn:fdc:peppol.eu:2017:identifiers:ap``;
+    participant identifiers must not be used there.
     """
     import xml.etree.ElementTree as ET
+    if not (initiator_ap_id and responder_ap_id):
+        raise ValueError("initiator_ap_id and responder_ap_id are required (access-point certificate ids)")
     ET.register_namespace("S", SOAP_NAMESPACE)
     ET.register_namespace("eb", EBMS_NAMESPACE)
     ET.register_namespace("wsu", WSU_NAMESPACE)
@@ -210,16 +217,10 @@ def build_as4_soap_envelope(
     ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}PartyInfo")
     party = user.find(f"{{{EBMS_NAMESPACE}}}PartyInfo")
     from_role = ET.SubElement(party, f"{{{EBMS_NAMESPACE}}}From")
-    if initiator_ap_id:
-        ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=PEPPOL_AP_PARTY_ID_TYPE).text = initiator_ap_id
-    else:
-        ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=route.sender.scheme).text = route.sender.identifier
+    ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=PEPPOL_AP_PARTY_ID_TYPE).text = initiator_ap_id
     ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/initiator"
     to_role = ET.SubElement(party, f"{{{EBMS_NAMESPACE}}}To")
-    if responder_ap_id:
-        ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=PEPPOL_AP_PARTY_ID_TYPE).text = responder_ap_id
-    else:
-        ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=route.receiver.scheme).text = route.receiver.identifier
+    ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=PEPPOL_AP_PARTY_ID_TYPE).text = responder_ap_id
     ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/responder"
     collaboration = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}CollaborationInfo")
     ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}AgreementRef").text = PEPPOL_AGREEMENT
