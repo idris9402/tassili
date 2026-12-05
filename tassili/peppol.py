@@ -23,7 +23,10 @@ PEPPOL_BILLING_PROCESS = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 PEPPOL_BILLING_CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0"
 PEPPOL_AS4_TRANSPORT_PROFILE = "peppol-transport-as4-v2_0"
 SBDH_NAMESPACE = "http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader"
-PEPPOL_SBDH_VERSION = "2.0.2"
+# Peppol EDN Business Message Envelope 2.0.2, section 2.9: HeaderVersion is the
+# fixed value "1.0". (2.0.2 is the version of the specification, not of the header.)
+PEPPOL_SBDH_HEADER_VERSION = "1.0"
+PEPPOL_AP_PARTY_ID_TYPE = "urn:fdc:peppol.eu:2017:identifiers:ap"
 
 @dataclass(frozen=True)
 class PeppolParticipant:
@@ -109,17 +112,29 @@ class DryRunPeppolTransport:
 
 
 
-def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | None = None) -> bytes:
-    """Wrap a UBL payload in the Peppol Business Message Envelope (SBDH)."""
+def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | None = None,
+               country_c1: str | None = None) -> bytes:
+    """Wrap a UBL payload in the Peppol Business Message Envelope (SBDH).
+
+    ``country_c1`` is the ISO 3166-1 alpha-2 country code of the sender (Corner 1).
+    The envelope specification (section 2.5) makes it mandatory in every message.
+    """
+    import re
     import xml.etree.ElementTree as ET
 
     if not document:
         raise ValueError("document is required")
+    country = (country_c1 or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{2}", country):
+        raise ValueError(
+            "country_c1 must be a 2-character ISO 3166-1 alpha-2 code such as 'FR' "
+            "(mandatory in every Peppol envelope)"
+        )
     identifier = instance_identifier or str(uuid.uuid4())
     ET.register_namespace("", SBDH_NAMESPACE)
     root = ET.Element(f"{{{SBDH_NAMESPACE}}}StandardBusinessDocument")
     header = ET.SubElement(root, f"{{{SBDH_NAMESPACE}}}StandardBusinessDocumentHeader")
-    ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}HeaderVersion").text = PEPPOL_SBDH_VERSION
+    ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}HeaderVersion").text = PEPPOL_SBDH_HEADER_VERSION
 
     authority = "iso6523-actorid-upis"
     sender = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}Sender")
@@ -138,6 +153,7 @@ def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | N
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}TypeVersion").text = "2.1"
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = identifier
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Type").text = "Invoice"
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}CreationDateAndTime").text = _now()
 
     scope = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}BusinessScope")
     for scope_type, value, scheme in (
@@ -148,6 +164,9 @@ def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | N
         ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Type").text = scope_type
         ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = value
         ET.SubElement(sc, f"{{{SBDH_NAMESPACE}}}Identifier").text = scheme
+    country_scope = ET.SubElement(scope, f"{{{SBDH_NAMESPACE}}}Scope")
+    ET.SubElement(country_scope, f"{{{SBDH_NAMESPACE}}}Type").text = "COUNTRY_C1"
+    ET.SubElement(country_scope, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = country
 
     try:
         payload = ET.fromstring(document)
@@ -174,8 +193,15 @@ def build_as4_soap_envelope(
 
     This intentionally stops before WS-Security signing/encryption and MIME
     packaging; those steps require an Access Point's Peppol PKI credentials.
+
+    ``initiator_ap_id`` and ``responder_ap_id`` are the access-point identifiers
+    (the common name of each AP's Peppol certificate). The Peppol AS4 profile
+    requires them as ``PartyId`` of type ``urn:fdc:peppol.eu:2017:identifiers:ap``;
+    participant identifiers must not be used there.
     """
     import xml.etree.ElementTree as ET
+    if not (initiator_ap_id and responder_ap_id):
+        raise ValueError("initiator_ap_id and responder_ap_id are required (access-point certificate ids)")
     ET.register_namespace("S", SOAP_NAMESPACE)
     ET.register_namespace("eb", EBMS_NAMESPACE)
     ET.register_namespace("wsu", WSU_NAMESPACE)
@@ -191,10 +217,10 @@ def build_as4_soap_envelope(
     ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}PartyInfo")
     party = user.find(f"{{{EBMS_NAMESPACE}}}PartyInfo")
     from_role = ET.SubElement(party, f"{{{EBMS_NAMESPACE}}}From")
-    ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=route.sender.scheme).text = route.sender.identifier
+    ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=PEPPOL_AP_PARTY_ID_TYPE).text = initiator_ap_id
     ET.SubElement(from_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/initiator"
     to_role = ET.SubElement(party, f"{{{EBMS_NAMESPACE}}}To")
-    ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=route.receiver.scheme).text = route.receiver.identifier
+    ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}PartyId", type=PEPPOL_AP_PARTY_ID_TYPE).text = responder_ap_id
     ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/responder"
     collaboration = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}CollaborationInfo")
     ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}AgreementRef").text = PEPPOL_AGREEMENT

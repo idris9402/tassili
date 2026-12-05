@@ -41,8 +41,8 @@ def test_as4_signature_and_encryption_material():
     sender = make_participant("0088", "9876543210982")
     route = PeppolRoute(sender=sender, receiver=sender)
     document = b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>'
-    sbdh = build_sbdh(document, route, instance_identifier="urn:test:security")
-    soap = build_as4_soap_envelope(route)
+    sbdh = build_sbdh(document, route, instance_identifier="urn:test:security", country_c1="FR")
+    soap = build_as4_soap_envelope(route, initiator_ap_id="POP-SENDER", responder_ap_id="POP-RECEIVER")
     signed = sign_as4_soap_with_attachment(soap, sbdh, cert, key)
     assert b"BinarySecurityToken" in signed
     assert b"Attachment-Content-Only" in signed

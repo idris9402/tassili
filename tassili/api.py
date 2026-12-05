@@ -417,7 +417,7 @@ def send_invoice(
             smp = PeppolSmpClient(timeout=float(os.getenv("TASSILI_PEPPOL_SMP_TIMEOUT", "10")))
             smp_endpoint = smp.fetch_as4_endpoint(receiver)
         except (PeppolSmpLookupError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Peppol SMP discovery failed: {exc}") from exc, PeppolRoute, make_participant, PeppolSmpClient, PeppolSmpLookupError
+            raise HTTPException(status_code=502, detail=f"Peppol SMP discovery failed: {exc}") from exc
     native = str(payload.get("native_as4", os.getenv("TASSILI_PEPPOL_NATIVE_AS4", ""))).lower() in {"1", "true", "yes"}
     if native:
         cert_path = os.getenv("TASSILI_PEPPOL_SIGNING_CERT", "").strip()
@@ -457,7 +457,9 @@ def send_invoice(
     return {
         **saved, "delivery": {
             "accepted": result.accepted, "message_id": result.message_id,
-            "status": result.status, "detail": result.detail, "sent_at": result.sent_at,\n            "route": route.as_dict(),\n            "smp_endpoint": ({"address": smp_endpoint.address, "transport_profile": smp_endpoint.transport_profile} if smp_endpoint else None),
+            "status": result.status, "detail": result.detail, "sent_at": result.sent_at,
+            "route": route.as_dict(),
+            "smp_endpoint": ({"address": smp_endpoint.address, "transport_profile": smp_endpoint.transport_profile} if smp_endpoint else None),
         }
     }
 
