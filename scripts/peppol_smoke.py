@@ -24,7 +24,7 @@ def main() -> None:
     sender = make_participant(invoice.seller.endpoint_scheme, invoice.seller.endpoint_id)
     receiver = make_participant(invoice.buyer.endpoint_scheme, invoice.buyer.endpoint_id)
     route = PeppolRoute(sender=sender, receiver=receiver)
-    sbdh = build_sbdh(document, route)
+    sbdh = build_sbdh(document, route, country_c1=invoice.seller.country)
     soap = build_as4_soap_envelope(route)
     print("OK: UBL:", len(document))
     print("OK: SBDH:", len(sbdh))

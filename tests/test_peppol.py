@@ -117,3 +117,16 @@ def test_as4_party_ids_are_access_point_ids():
     )
     assert b'PartyId type="urn:fdc:peppol.eu:2017:identifiers:ap">POP-SENDER' in soap
     assert b'PartyId type="urn:fdc:peppol.eu:2017:identifiers:ap">POP-RECEIVER' in soap
+
+
+def test_sbdh_rejects_missing_or_malformed_country_c1():
+    import pytest
+
+    route = PeppolRoute(
+        sender=make_participant("0088", "9876543210982"),
+        receiver=make_participant("0088", "9876543210982"),
+    )
+    doc = b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>'
+    for bad in (None, "", "F", "FRA"):
+        with pytest.raises(ValueError, match="country_c1"):
+            build_sbdh(doc, route, country_c1=bad)
