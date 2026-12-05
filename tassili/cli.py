@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 
 from .model import Invoice
@@ -20,10 +21,17 @@ def _report(inv, res):
         print("  ⚠", w)
 
 
+def safe_filename(number: str) -> str:
+    """Turn an invoice number into a file name that cannot leave the output folder."""
+    name = re.sub(r"[^\w.\-]", "_", number.strip(), flags=re.UNICODE).lstrip(".")
+    return name or "facture"
+
+
 def _write(inv, outdir, pdf=False):
     os.makedirs(outdir, exist_ok=True)
     xml = to_cii(inv)
-    path = os.path.join(outdir, f"{inv.number}.xml")
+    base = safe_filename(inv.number)
+    path = os.path.join(outdir, f"{base}.xml")
     with open(path, "wb") as fh:
         fh.write(xml)
     print("  →", path)
@@ -32,7 +40,7 @@ def _write(inv, outdir, pdf=False):
             from .pdf import make_facturx
         except ImportError:
             sys.exit("Le PDF Factur-X demande les dépendances optionnelles : pip install 'tassili[pdf]'")
-        path = os.path.join(outdir, f"{inv.number}.pdf")
+        path = os.path.join(outdir, f"{base}.pdf")
         with open(path, "wb") as fh:
             fh.write(make_facturx(inv, xml))
         print("  →", path)

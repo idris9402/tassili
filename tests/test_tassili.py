@@ -86,3 +86,13 @@ def test_peppol_gln_validation():
     assert gln_ok("9876543210982")
     assert not gln_ok("9876543210987")
 
+
+
+def test_safe_filename_blocks_path_traversal():
+    from tassili.cli import safe_filename
+
+    assert safe_filename("F-2026-0042") == "F-2026-0042"
+    assert safe_filename("F/2026/1") == "F_2026_1"
+    assert "/" not in safe_filename("../../etc/passwd")
+    assert not safe_filename("../../etc/passwd").startswith(".")
+    assert safe_filename("   ") == "facture"
