@@ -16,7 +16,7 @@ def test_peppol_sbdh_and_as4_mime_use_sbdh_payload():
     route = PeppolRoute(sender=sender, receiver=receiver)
     document = b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>'
     sbdh = build_sbdh(document, route, instance_identifier="urn:test:1", country_c1="FR")
-    soap = build_as4_soap_envelope(route)
+    soap = build_as4_soap_envelope(route, initiator_ap_id="POP-SENDER", responder_ap_id="POP-RECEIVER")
     package = build_as4_mime_package(soap, sbdh, document, boundary="test-boundary")
     assert b"StandardBusinessDocument" in package.body
     assert b"test-boundary" in package.body
@@ -117,3 +117,29 @@ def test_as4_party_ids_are_access_point_ids():
     )
     assert b'PartyId type="urn:fdc:peppol.eu:2017:identifiers:ap">POP-SENDER' in soap
     assert b'PartyId type="urn:fdc:peppol.eu:2017:identifiers:ap">POP-RECEIVER' in soap
+
+
+def test_sbdh_rejects_missing_or_malformed_country_c1():
+    import pytest
+
+    route = PeppolRoute(
+        sender=make_participant("0088", "9876543210982"),
+        receiver=make_participant("0088", "9876543210982"),
+    )
+    doc = b'<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>'
+    for bad in (None, "", "F", "FRA"):
+        with pytest.raises(ValueError, match="country_c1"):
+            build_sbdh(doc, route, country_c1=bad)
+
+
+def test_as4_soap_requires_access_point_ids():
+    import pytest
+
+    route = PeppolRoute(
+        sender=make_participant("0088", "9876543210982"),
+        receiver=make_participant("0088", "9876543210982"),
+    )
+    with pytest.raises(ValueError, match="ap_id"):
+        build_as4_soap_envelope(route)
+    with pytest.raises(ValueError, match="ap_id"):
+        build_as4_soap_envelope(route, initiator_ap_id="POP-SENDER")

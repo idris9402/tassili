@@ -13,7 +13,7 @@ dependencies = []
 keywords = ["invoice", "e-invoicing", "factur-x", "en16931", "cii", "ubl", "peppol"]
 
 [project.optional-dependencies]
-dev = ["pytest", "lxml>=5", "saxonche>=12", "cryptography>=44", "signxml>=4"]
+dev = ["pytest", "lxml>=5", "saxonche>=12", "cryptography>=44", "signxml>=4", "fastapi>=0.115", "httpx>=0.27"]
 pdf = ["pikepdf>=9", "reportlab>=4"]
 validation = ["lxml>=5", "saxonche>=12"]
 peppol = ["dnspython>=2.6", "cryptography>=44", "signxml>=4"]
