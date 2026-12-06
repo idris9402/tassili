@@ -10,7 +10,7 @@ Tassili is an open-source Python engine to **check invoice data and generate Eur
 
 - **Checks an invoice before it is sent**: SIREN (Luhn) and SIRET consistency, French VAT number (key computed from the SIREN), complete address, issue and due dates, VAT categories, IBAN format. Error messages are in French.
 - **Exact totals** with `Decimal`, never floats.
-- **Generates EN 16931 XML**: CII from the command line, CII and UBL 2.1 (Invoice and CreditNote) from the Python API.
+- **Generates EN 16931 XML**: CII (default) or UBL 2.1 (Invoice and CreditNote), from the command line (`--format ubl`) or the Python API.
 - **Factur-X PDF** with the XML embedded (optional extra).
 - **Batch import** from CSV or Excel, one invoice file per number.
 - **Optional validation** of generated XML against the official artifacts: XSD, then EN 16931, then Peppol rules. The result is `INVALID` if a mandatory step was not run, so well-formed XML is never reported as compliant.
@@ -22,7 +22,8 @@ git clone https://github.com/idris9402/tassili && cd tassili
 pip install -e .                 # core: no dependencies, Python 3.9+
 
 tassili check examples/facture.json
-tassili convert examples/facture.json -o out/            # writes CII XML
+tassili convert examples/facture.json -o out/            # CII XML
+tassili convert examples/facture.json -o out/ --format ubl   # UBL 2.1 XML (*.ubl.xml)
 tassili batch examples/factures.csv --seller examples/vendeur.json -o out/
 ```
 
@@ -94,6 +95,7 @@ Les artefacts officiels sont récupérés séparément par la CI ; ils ne sont p
 
     tassili check examples/facture.json
     tassili convert examples/facture.json -o out/
+    tassili convert examples/facture.json -o out/ --format ubl   # syntaxe UBL 2.1 (fichier *.ubl.xml)
     tassili batch examples/factures.csv --seller examples/vendeur.json -o out/
     tassili batch-xlsx factures.xlsx --seller examples/vendeur.json -o out/
 
