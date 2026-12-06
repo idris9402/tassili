@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 - CLI: `--format ubl` for `convert`, `batch` and `batch-xlsx` writes UBL 2.1 (`<number>.ubl.xml`). CII stays the default. A Factur-X PDF always embeds the CII XML.
 - Peppol: SBDH and AS4 fixes (HeaderVersion, COUNTRY_C1 scope, AP party id type).
 - CLI: output file names can no longer leave the output folder.

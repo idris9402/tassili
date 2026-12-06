@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tassili"
-version = "0.1.0"
+version = "0.1.1"
 description = "European e-invoicing engine for EN 16931, UBL, CII and Factur-X."
 readme = "README.md"
 license = { text = "MIT" }
