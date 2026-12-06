@@ -27,14 +27,25 @@ def safe_filename(number: str) -> str:
     return name or "facture"
 
 
-def _write(inv, outdir, pdf=False):
+def _write(inv, outdir, pdf=False, fmt="cii"):
     os.makedirs(outdir, exist_ok=True)
-    xml = to_cii(inv)
     base = safe_filename(inv.number)
-    path = os.path.join(outdir, f"{base}.xml")
+    cii = to_cii(inv)
+    if fmt == "ubl":
+        from .ubl import to_ubl
+        try:
+            xml = to_ubl(inv)
+        except ValueError as exc:
+            print(f"  ✗ UBL impossible pour {inv.number} : {exc}")
+            return False
+        path = os.path.join(outdir, f"{base}.ubl.xml")
+    else:
+        xml = cii
+        path = os.path.join(outdir, f"{base}.xml")
     with open(path, "wb") as fh:
         fh.write(xml)
     print("  →", path)
+    xml = cii          # a Factur-X PDF always embeds the CII XML
     if pdf:
         try:
             from .pdf import make_facturx
@@ -44,6 +55,7 @@ def _write(inv, outdir, pdf=False):
         with open(path, "wb") as fh:
             fh.write(make_facturx(inv, xml))
         print("  →", path)
+    return True
 
 
 def _extract(path):
@@ -82,23 +94,29 @@ def main(argv=None):
     c = sub.add_parser("check", help="vérifier une facture JSON")
     c.add_argument("file")
 
-    v = sub.add_parser("convert", help="JSON → XML CII (Factur-X EN 16931)")
+    v = sub.add_parser("convert", help="JSON → XML EN 16931 (CII par défaut, UBL avec --format ubl)")
     v.add_argument("file")
     v.add_argument("-o", "--outdir", default="out")
     v.add_argument("--force", action="store_true")
     v.add_argument("--pdf", action="store_true")
+    v.add_argument("--format", choices=["cii", "ubl"], default="cii",
+        help="syntaxe XML : cii (défaut) ou ubl (le PDF Factur-X embarque toujours du CII)")
 
     b = sub.add_parser("batch", help="CSV → une facture XML par numéro")
     b.add_argument("file")
     b.add_argument("--seller", required=True)
     b.add_argument("-o", "--outdir", default="out")
     b.add_argument("--pdf", action="store_true")
+    b.add_argument("--format", choices=["cii", "ubl"], default="cii",
+        help="syntaxe XML : cii (défaut) ou ubl (le PDF Factur-X embarque toujours du CII)")
 
     bx = sub.add_parser("batch-xlsx", help="Excel → une facture XML par numéro")
     bx.add_argument("file")
     bx.add_argument("--seller", required=True)
     bx.add_argument("-o", "--outdir", default="out")
     bx.add_argument("--pdf", action="store_true")
+    bx.add_argument("--format", choices=["cii", "ubl"], default="cii",
+        help="syntaxe XML : cii (défaut) ou ubl (le PDF Factur-X embarque toujours du CII)")
 
     x = sub.add_parser("extract", help="extraire le XML embarqué d'un PDF Factur-X")
     x.add_argument("file")
@@ -132,7 +150,8 @@ def main(argv=None):
         if not res["ok"]:
             failed += 1
         if a.cmd != "check" and (res["ok"] or getattr(a, "force", False)):
-            _write(inv, a.outdir, pdf=getattr(a, "pdf", False))
+            if not _write(inv, a.outdir, pdf=getattr(a, "pdf", False), fmt=getattr(a, "format", "cii")):
+                failed += 1
     return 1 if failed else 0
 
 

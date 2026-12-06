@@ -96,3 +96,19 @@ def test_safe_filename_blocks_path_traversal():
     assert "/" not in safe_filename("../../etc/passwd")
     assert not safe_filename("../../etc/passwd").startswith(".")
     assert safe_filename("   ") == "facture"
+
+
+# ---- CLI: --format ubl ---------------------------------------------------
+def test_cli_convert_ubl_writes_ubl_and_default_stays_cii(tmp_path, capsys):
+    import os
+    from tassili.cli import main
+    src = os.path.join(os.path.dirname(__file__), "..", "examples", "facture.json")
+    out = tmp_path / "out"
+    assert main(["convert", src, "-o", str(out)]) == 0
+    assert main(["convert", src, "-o", str(out), "--format", "ubl"]) == 0
+    files = sorted(p.name for p in out.iterdir())
+    assert len(files) == 2 and any(f.endswith(".ubl.xml") for f in files)
+    ubl = next(p for p in out.iterdir() if p.name.endswith(".ubl.xml")).read_bytes()
+    cii = next(p for p in out.iterdir() if not p.name.endswith(".ubl.xml")).read_bytes()
+    assert b"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" in ubl
+    assert b"CrossIndustryInvoice" in cii
