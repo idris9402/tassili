@@ -26,6 +26,6 @@ __all__ = [
     "PeppolSmpClient", "PeppolSmpLookupError", "make_participant", "sign_as4_soap_with_attachment", "encrypt_as4_attachment", "build_native_as4_mime", "parse_as4_receipt", "extract_ap_certificate_id", "require_business_level_signature",
     "lookup_smp_base_url", "build_smp_service_url", "parse_smp_service_metadata", "endpoint_is_active", "sign_as4_soap_envelope", "validate_x509_material", "validate_peppol_certificate", "PeppolSecurityMaterial",
 ]
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .peppol import PeppolSecurityMaterial, validate_x509_material, sign_as4_soap_envelope
