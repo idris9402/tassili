@@ -49,3 +49,20 @@ def test_facturx_without_artefacts_is_incomplete():
     assert report.valid is False
     assert report.complete is False
     assert "FACTURX-CII-SEMANTIC-NOT-RUN" in {f.rule_id for f in report.errors}
+
+
+def test_facturx_inspection_requires_embedded_file_association():
+    from tassili.facturx import inspect_facturx
+    from tassili.pdf import render_pdf
+    import pikepdf
+    import io
+
+    pdf_bytes = render_pdf(invoice())
+    pdf = pikepdf.open(io.BytesIO(pdf_bytes))
+    spec = pikepdf.AttachedFileSpec(pdf, to_cii(invoice()), mime_type="text/xml")
+    pdf.attachments["factur-x.xml"] = spec
+    out = io.BytesIO()
+    pdf.save(out)
+    inspection = inspect_facturx(out.getvalue())
+    assert inspection.embedded_xml is False
+    assert inspection.attachment_relationship is None
