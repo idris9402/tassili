@@ -119,6 +119,7 @@ def test_ubl_header_sequence_due_date_and_note():
     invoice = inv()
     invoice.due_date = __import__("datetime").date(2026, 12, 31)
     invoice.note = "Payment for December services"
+    invoice.order_reference = "PO-2026-12"
     root = ET.fromstring(to_ubl(invoice))
 
     tags = [
