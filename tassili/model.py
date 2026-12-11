@@ -63,6 +63,9 @@ class Invoice:
     preceding_invoice: Optional[str] = None           # BT-25: number of the invoice a credit note refers to
     preceding_invoice_date: Optional[date] = None     # BT-26
     vat_exemption_reason: Optional[str] = None        # BT-120, falls back to note
+    operation_category: Optional[str] = None          # French reform: S (services), G (goods), M (mixed)
+    vat_on_debits: Optional[bool] = None              # French reform: option for VAT on debits
+    delivery_address: Optional[str] = None            # Required when different from billing address
 
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
@@ -133,6 +136,9 @@ class Invoice:
             preceding_invoice_date=(date.fromisoformat(d["preceding_invoice_date"])
                                     if d.get("preceding_invoice_date") else None),
             vat_exemption_reason=d.get("vat_exemption_reason"),
+            operation_category=d.get("operation_category"),
+            vat_on_debits=d.get("vat_on_debits"),
+            delivery_address=d.get("delivery_address"),
         )
 
     @classmethod
