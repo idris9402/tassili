@@ -328,6 +328,47 @@ class Store:
                 "mime_type": mime_type.strip(), "document_type": document_type.strip(),
                 "sha256": digest, "size_bytes": len(content), "created_at": now}
 
+    def receive_document(self, organization_id: str, filename: str, mime_type: str, content: bytes, actor: str, message_id: Optional[str] = None):
+        """Idempotently archive an inbound document and record its reception."""
+        if not filename.strip():
+            raise ValueError("filename is required")
+        if not content:
+            raise ValueError("document content is empty")
+        digest = __import__("hashlib").sha256(content).hexdigest()
+        with self._connect() as db:
+            existing = db.execute(
+                """SELECT id, invoice_id, filename, mime_type, document_type, sha256, size_bytes, created_at
+                   FROM documents WHERE organization_id = ? AND sha256 = ?
+                   ORDER BY created_at DESC LIMIT 1""",
+                (organization_id, digest),
+            ).fetchone()
+            if existing is not None:
+                self._audit(db, organization_id, actor, "receive_duplicate", "document", existing["id"], {
+                    "message_id": message_id, "sha256": digest,
+                })
+                item = dict(existing)
+                item["duplicate"] = True
+                return item
+            document_id, now = str(uuid.uuid4()), _now()
+            lowered = mime_type.lower()
+            document_type = "inbound-factur-x" if "pdf" in lowered else ("inbound-xml" if "xml" in lowered else "inbound")
+            db.execute(
+                """INSERT INTO documents
+                   (id, organization_id, invoice_id, filename, mime_type, document_type, sha256, size_bytes, content, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (document_id, organization_id, None, filename.strip(), mime_type.strip(),
+                 document_type, digest, len(content), content, now),
+            )
+            self._audit(db, organization_id, actor, "receive", "document", document_id, {
+                "filename": filename.strip(), "document_type": document_type,
+                "mime_type": mime_type.strip(), "sha256": digest, "size_bytes": len(content),
+                "message_id": message_id,
+            })
+        return {"id": document_id, "invoice_id": None, "filename": filename.strip(),
+                "mime_type": mime_type.strip(), "document_type": document_type,
+                "sha256": digest, "size_bytes": len(content), "created_at": now,
+                "duplicate": False}
+
     def list_documents(self, organization_id: str, invoice_id: Optional[str] = None):
         with self._connect() as db:
             if invoice_id:
