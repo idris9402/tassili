@@ -114,3 +114,18 @@ def test_invoice_status_transitions(tmp_path):
         assert False, "sent invoice must not move backwards"
     except ValueError:
         pass
+
+
+def test_inbound_reception_is_idempotent(tmp_path):
+    store = Store(str(tmp_path / "inbound.db"))
+    org = store.create_organization("Inbound Demo", "FR", "owner@example.test", "correct horse battery")
+    first = store.receive_document(
+        org["id"], "incoming.xml", "application/xml", b"<Invoice/>", "owner@example.test", "msg-1"
+    )
+    second = store.receive_document(
+        org["id"], "incoming-copy.xml", "application/xml", b"<Invoice/>", "owner@example.test", "msg-2"
+    )
+    assert first["duplicate"] is False
+    assert second["duplicate"] is True
+    assert second["id"] == first["id"]
+    assert any(item["action"] == "receive_duplicate" for item in store.list_audit_log(org["id"]))
