@@ -1,17 +1,18 @@
 """French e-reporting data models and validation.
 
-This module models the data needed before transmission through a registered
-French plateforme agréée. It deliberately does not implement or claim PDP
-registration, tax certification, or an administration submission endpoint.
+Models the structured data needed before transmission through a registered
+French plateforme agréée. It does not claim PDP registration or tax
+certification and does not implement an administration submission endpoint.
 """
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional
 
 from .model import Invoice, money
 
-TRANSACTION_CATEGORIES = {"LB", "PS", "LBPS"}
+# Categories described by CGI Annex II article 242 nonies M.
+TRANSACTION_CATEGORIES = {"GOODS", "SERVICES", "OUT_OF_FRANCE", "MARGIN"}
 
 
 @dataclass(frozen=True)
@@ -34,14 +35,26 @@ class B2CAggregate:
     category: str
     vat: List[VatAmount] = field(default_factory=list)
     vat_on_debits: bool = False
+    transaction_count: Optional[int] = None
+    foreign_vat_due_eur: Optional[Decimal] = None
+    currency: Optional[str] = None
+    invoice_number: Optional[str] = None
 
     def __post_init__(self) -> None:
         if not self.reporting_siren.isdigit() or len(self.reporting_siren) != 9:
             raise ValueError("reporting_siren must contain exactly 9 digits")
         if self.category not in TRANSACTION_CATEGORIES:
-            raise ValueError("category must be one of LB, PS, LBPS")
+            raise ValueError(
+                "category must be one of GOODS, SERVICES, OUT_OF_FRANCE, MARGIN"
+            )
         if not self.period:
             raise ValueError("period is required")
+        if self.transaction_count is not None and self.transaction_count < 0:
+            raise ValueError("transaction_count cannot be negative")
+        if self.foreign_vat_due_eur is not None:
+            self.foreign_vat_due_eur = money(self.foreign_vat_due_eur)
+        if self.currency is not None and not self.currency.strip():
+            raise ValueError("currency cannot be blank")
 
 
 @dataclass
@@ -70,7 +83,7 @@ class InternationalTransaction:
         if not self.reporting_siren.isdigit() or len(self.reporting_siren) != 9:
             raise ValueError("reporting_siren must contain exactly 9 digits")
         if self.category not in TRANSACTION_CATEGORIES:
-            raise ValueError("category must be one of LB, PS, LBPS")
+            raise ValueError("invalid transaction category")
         for value, name in ((self.supplier_country, "supplier_country"),
                             (self.customer_country, "customer_country")):
             if len(value) != 2 or not value.isalpha():
@@ -100,7 +113,7 @@ class PaymentReport:
     reporting_siren: str
     period: str
     invoice_number: Optional[str] = None
-    day: Optional[date] = None
+    payment_date: Optional[date] = None
     amounts: List[PaymentAmount] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -108,14 +121,16 @@ class PaymentReport:
             raise ValueError("reporting_siren must contain exactly 9 digits")
         if not self.period:
             raise ValueError("period is required")
-        if not self.invoice_number and not self.day:
-            raise ValueError("invoice_number or day is required")
+        if not self.invoice_number and not self.payment_date:
+            raise ValueError("invoice_number or payment_date is required")
 
 
 def invoice_vat_amounts(invoice: Invoice) -> List[VatAmount]:
     return [
         VatAmount(rate=rate, taxable_base=data["base"], tax_amount=data["tax"])
-        for (category, rate), data in sorted(invoice.vat_breakdown().items(), key=lambda x: x[0][1])
+        for (category, rate), data in sorted(
+            invoice.vat_breakdown().items(), key=lambda x: x[0][1]
+        )
     ]
 
 
@@ -141,6 +156,4 @@ def validate_payment_report(report: PaymentReport) -> List[str]:
     errors: List[str] = []
     if not report.amounts:
         errors.append("at least one payment amount is required")
-    if report.invoice_number and report.day:
-        errors.append("use invoice_number or day, not both")
     return errors
