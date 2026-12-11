@@ -50,3 +50,7 @@ def test_as4_signature_and_encryption_material():
     assert encrypted.attachment != sbdh
     assert b"EncryptedKey" in encrypted.soap_envelope
     assert b"EncryptedData" in encrypted.soap_envelope
+    assert b"aes128-gcm" in encrypted.soap_envelope
+    assert b"rsa-oaep" in encrypted.soap_envelope
+    assert encrypted.attachment != sbdh
+    assert b"Attachment-Content-Only" in signed
