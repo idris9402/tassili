@@ -52,5 +52,37 @@ def test_as4_signature_and_encryption_material():
     assert b"EncryptedData" in encrypted.soap_envelope
     assert b"aes128-gcm" in encrypted.soap_envelope
     assert b"rsa-oaep" in encrypted.soap_envelope
+    assert b"mgf1sha256" in encrypted.soap_envelope
+    assert b"CipherReference" in encrypted.soap_envelope
     assert encrypted.attachment != sbdh
+    assert len(encrypted.attachment) > 12
+    assert encrypted.attachment[:12] != encrypted.attachment[12:24]
     assert b"Attachment-Content-Only" in signed
+
+    # Prove the emitted AES-GCM payload is actually decryptable with the
+    # recipient private key and the XML Encryption key wrapping metadata.
+    from lxml import etree
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives import hashes
+
+    root = etree.fromstring(encrypted.soap_envelope)
+    xenc = "http://www.w3.org/2001/04/xmlenc#"
+    ds = "http://www.w3.org/2000/09/xmldsig#"
+    encrypted_key = root.find(".//{%s}EncryptedKey" % xenc)
+    cipher_value = encrypted_key.find("{%s}CipherData/{%s}CipherValue" % (xenc, xenc))
+    wrapped_key = __import__("base64").b64decode(cipher_value.text)
+    private_key = serialization.load_pem_private_key(key, password=None)
+    aes_key = private_key.decrypt(
+        wrapped_key,
+        padding.OAEP(
+            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            algorithm=hashes.SHA256(),
+            label=None,
+        ),
+    )
+    nonce = encrypted.attachment[:12]
+    ciphertext_and_tag = encrypted.attachment[12:]
+    assert AESGCM(aes_key).decrypt(nonce, ciphertext_and_tag, None) == sbdh
