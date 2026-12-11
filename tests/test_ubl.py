@@ -113,3 +113,41 @@ def test_credit_note_uses_creditnote_root():
     root = ET.fromstring(to_ubl(invoice))
     assert root.tag.endswith("CreditNote")
     assert root.find("cbc:CreditNoteTypeCode", NS).text == "381"
+
+
+def test_ubl_header_sequence_due_date_and_note():
+    invoice = inv()
+    invoice.due_date = __import__("datetime").date(2026, 12, 31)
+    invoice.note = "Payment for December services"
+    root = ET.fromstring(to_ubl(invoice))
+
+    tags = [
+        child.tag.split("}")[-1]
+        for child in root
+    ]
+    assert tags.index("IssueDate") < tags.index("DueDate")
+    assert tags.index("DueDate") < tags.index("InvoiceTypeCode")
+    assert tags.index("InvoiceTypeCode") < tags.index("Note")
+    assert tags.index("Note") < tags.index("DocumentCurrencyCode")
+    assert tags.index("DocumentCurrencyCode") < tags.index("BuyerReference")
+    assert tags.index("BuyerReference") < tags.index("OrderReference")
+    assert tags.index("OrderReference") < tags.index("AccountingSupplierParty")
+    assert tags.index("AccountingSupplierParty") < tags.index("AccountingCustomerParty")
+    assert tags.index("AccountingCustomerParty") < tags.index("PaymentMeans")
+    assert tags.index("PaymentMeans") < tags.index("TaxTotal")
+    assert tags.index("TaxTotal") < tags.index("LegalMonetaryTotal")
+    assert tags.index("LegalMonetaryTotal") < tags.index("InvoiceLine")
+
+
+def test_credit_note_header_sequence():
+    invoice = inv()
+    invoice.type_code = "381"
+    invoice.due_date = __import__("datetime").date(2026, 12, 31)
+    invoice.note = "Credit note reason"
+    root = ET.fromstring(to_ubl(invoice))
+
+    tags = [child.tag.split("}")[-1] for child in root]
+    assert tags.index("IssueDate") < tags.index("DueDate")
+    assert tags.index("DueDate") < tags.index("CreditNoteTypeCode")
+    assert tags.index("CreditNoteTypeCode") < tags.index("Note")
+    assert tags.index("Note") < tags.index("DocumentCurrencyCode")
