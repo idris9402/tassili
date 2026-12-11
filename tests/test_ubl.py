@@ -152,3 +152,42 @@ def test_credit_note_header_sequence():
     assert tags.index("DueDate") < tags.index("CreditNoteTypeCode")
     assert tags.index("CreditNoteTypeCode") < tags.index("Note")
     assert tags.index("Note") < tags.index("DocumentCurrencyCode")
+
+
+def test_ubl_nested_sequences_payment_party_and_line():
+    invoice = inv()
+    invoice.payment_id = "PMT-42"
+    root = ET.fromstring(to_ubl(invoice))
+
+    supplier = root.find("cac:AccountingSupplierParty/cac:Party", NS)
+    assert supplier is not None
+    supplier_tags = [child.tag.split("}")[-1] for child in supplier]
+    assert supplier_tags.index("EndpointID") < supplier_tags.index("PartyName")
+    assert supplier_tags.index("PartyName") < supplier_tags.index("PostalAddress")
+    assert supplier_tags.index("PostalAddress") < supplier_tags.index("PartyTaxScheme")
+    assert supplier_tags.index("PartyTaxScheme") < supplier_tags.index("PartyLegalEntity")
+
+    payment = root.find("cac:PaymentMeans", NS)
+    assert payment is not None
+    payment_tags = [child.tag.split("}")[-1] for child in payment]
+    assert payment_tags.index("PaymentMeansCode") < payment_tags.index("PaymentID")
+    assert payment_tags.index("PaymentID") < payment_tags.index("PayeeFinancialAccount")
+
+    account = payment.find("cac:PayeeFinancialAccount", NS)
+    assert account is not None
+    account_tags = [child.tag.split("}")[-1] for child in account]
+    assert account_tags.index("ID") < account_tags.index("FinancialInstitutionBranch")
+
+    line = root.find("cac:InvoiceLine", NS)
+    assert line is not None
+    line_tags = [child.tag.split("}")[-1] for child in line]
+    assert line_tags.index("ID") < line_tags.index("InvoicedQuantity")
+    assert line_tags.index("InvoicedQuantity") < line_tags.index("LineExtensionAmount")
+    assert line_tags.index("LineExtensionAmount") < line_tags.index("Item")
+    assert line_tags.index("Item") < line_tags.index("Price")
+
+    item = line.find("cac:Item", NS)
+    assert item is not None
+    item_tags = [child.tag.split("}")[-1] for child in item]
+    assert item_tags.index("Description") < item_tags.index("Name")
+    assert item_tags.index("Name") < item_tags.index("ClassifiedTaxCategory")
