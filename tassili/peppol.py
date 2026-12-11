@@ -12,13 +12,23 @@ from typing import Any, Dict, Protocol
 import uuid
 import hashlib
 import base64
+import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 
 
 
-PEPPOL_BILLING_DOCUMENT_TYPE = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+PEPPOL_BILLING_DOCUMENT_TYPE = (
+    "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2::Invoice##"
+    "urn:cen.eu:en16931:2017#compliant#"
+    "urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1"
+)
+PEPPOL_BILLING_CREDIT_NOTE_DOCUMENT_TYPE = (
+    "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2::CreditNote##"
+    "urn:cen.eu:en16931:2017#compliant#"
+    "urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1"
+)
 PEPPOL_BILLING_PROCESS = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 PEPPOL_BILLING_CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0"
 PEPPOL_AS4_TRANSPORT_PROFILE = "peppol-transport-as4-v2_0"
@@ -188,6 +198,8 @@ def build_as4_soap_envelope(
     message_id: str | None = None,
     initiator_ap_id: str | None = None,
     responder_ap_id: str | None = None,
+    service_type: str | None = None,
+    action: str | None = None,
 ) -> bytes:
     """Build the unsigned/unencrypted ebMS3 SOAP header for a Peppol AS4 message.
 
@@ -224,9 +236,11 @@ def build_as4_soap_envelope(
     ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/responder"
     collaboration = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}CollaborationInfo")
     ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}AgreementRef").text = PEPPOL_AGREEMENT
-    service = ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Service", type="cenbii-procid-ubl")
+    resolved_service_type = service_type or "cenbii-procid-ubl"
+    resolved_action = action or ("busdox-docid-qns::" + route.document_type_id)
+    service = ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Service", type=resolved_service_type)
     service.text = route.process_id
-    ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Action").text = "busdox-docid-qns::" + route.document_type_id
+    ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Action").text = resolved_action
     ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}ConversationId").text = mid
     part = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}PayloadInfo")
     payload = ET.SubElement(part, f"{{{EBMS_NAMESPACE}}}PartInfo", href=payload_content_id)
@@ -359,6 +373,8 @@ class PeppolEndpoint:
     certificate: str
     process_id: str
     document_type_id: str
+    process_id_type: str = "cenbii-procid-ubl"
+    document_id_scheme: str = "busdox-docid-qns"
     require_business_level_signature: bool = False
     service_activation_date: str | None = None
     service_expiration_date: str | None = None
@@ -399,6 +415,8 @@ def parse_smp_service_metadata(
                     certificate=certificate,
                     process_id=process_id,
                     document_type_id=document_type_id,
+                    process_id_type=pid.attrib.get("schemeID", pid.attrib.get("scheme", "cenbii-procid-ubl")).strip() or "cenbii-procid-ubl",
+                    document_id_scheme="busdox-docid-qns",
                 ))
     if not endpoints:
         raise PeppolSmpLookupError("No matching SMP endpoint found")
@@ -436,11 +454,15 @@ class PeppolSmpClient:
         document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE,
         process_id: str = PEPPOL_BILLING_PROCESS,
         sml_domain: str | None = None,
+        trust_bundle_pem: str | bytes | None = None,
     ) -> PeppolEndpoint:
-        endpoints = self.fetch_service_metadata(participant, document_type_id, process_id, sml_domain)
+        endpoints = self.fetch_service_metadata(
+            participant, document_type_id, process_id, sml_domain,
+            trust_bundle_pem=trust_bundle_pem,
+        )
         for endpoint in endpoints:
             if endpoint.transport_profile == PEPPOL_AS4_TRANSPORT_PROFILE and endpoint.certificate and endpoint_is_active(endpoint):
-                validate_peppol_certificate(endpoint.certificate)
+                validate_peppol_certificate(endpoint.certificate, trust_bundle_pem=trust_bundle_pem)
                 return endpoint
         raise PeppolSmpLookupError("No active AS4 endpoint with certificate found")
 
@@ -450,6 +472,7 @@ class PeppolSmpClient:
         document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE,
         process_id: str = PEPPOL_BILLING_PROCESS,
         sml_domain: str | None = None,
+        trust_bundle_pem: str | bytes | None = None,
     ) -> list[PeppolEndpoint]:
         base = self.base_url or lookup_smp_base_url(
             participant,
@@ -800,36 +823,59 @@ def encrypt_as4_attachment(
     recipient_certificate_pem: str | bytes,
     content_id: str = "cid:tassili-payload",
 ) -> As4EncryptedPayload:
-    """Encrypt an AS4 MIME payload with the recipient AP X.509 certificate.
+    """Encrypt the already-signed AS4 MIME payload using Peppol/eDelivery 1.14 algorithms.
 
-    AES-256-GCM protects the payload and RSA-OAEP-SHA256 wraps the random
-    content-encryption key. The SOAP security header receives the corresponding
-    XML Encryption metadata and recipient BinarySecurityToken.
+    The payload is protected with AES-128-GCM. The generated content-encryption
+    key is wrapped with RSA-OAEP using SHA-256 for both the digest and MGF1.
+    For XML Encryption 1.1 AES-GCM, the MIME CipherValue is the 12-byte GCM
+    nonce followed by the ciphertext and authentication tag.
     """
     validate_peppol_certificate(recipient_certificate_pem)
-    raw_cert = recipient_certificate_pem.encode("ascii") if isinstance(recipient_certificate_pem, str) else recipient_certificate_pem
+    raw_cert = (
+        recipient_certificate_pem.encode("ascii")
+        if isinstance(recipient_certificate_pem, str)
+        else recipient_certificate_pem
+    )
     try:
         from lxml import etree
         from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
         from cryptography.hazmat.primitives.asymmetric import padding
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        from cryptography.hazmat.primitives import hashes, serialization
     except ImportError as exc:
-        raise RuntimeError("AS4 encryption requires the 'peppol' optional dependencies") from exc
+        raise RuntimeError(
+            "AS4 encryption requires the 'peppol' optional dependencies"
+        ) from exc
 
     WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+    DS = "http://www.w3.org/2000/09/xmldsig#"
     XENC = "http://www.w3.org/2001/04/xmlenc#"
     XENC11 = "http://www.w3.org/2009/xmlenc11#"
     WSU = WSU_NAMESPACE
-    X509_VALUE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3"
-    BST_ENCODING = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary"
+    X509_VALUE = (
+        "http://docs.oasis-open.org/wss/2004/01/"
+        "oasis-200401-wss-x509-token-profile-1.0#X509v3"
+    )
+    BST_ENCODING = (
+        "http://docs.oasis-open.org/wss/2004/01/"
+        "oasis-200401-wss-soap-message-security-1.0#Base64Binary"
+    )
+    RSA_OAEP = XENC11 + "#rsa-oaep"
+    AES128_GCM = XENC11 + "#aes128-gcm"
 
-    key = AESGCM.generate_key(bit_length=256)
-    nonce = __import__("os").urandom(12)
-    ciphertext = AESGCM(key).encrypt(nonce, attachment, None)
-    encrypted_key = x509.load_pem_x509_certificate(raw_cert).public_key().encrypt(
+    key = AESGCM.generate_key(bit_length=128)
+    nonce = os.urandom(12)
+    encrypted = AESGCM(key).encrypt(nonce, attachment, None)
+    encrypted_payload = nonce + encrypted
+
+    recipient_cert = x509.load_pem_x509_certificate(raw_cert)
+    encrypted_key = recipient_cert.public_key().encrypt(
         key,
-        padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+        padding.OAEP(
+            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            algorithm=hashes.SHA256(),
+            label=None,
+        ),
     )
 
     root = etree.fromstring(signed_soap_envelope)
@@ -840,38 +886,88 @@ def encrypt_as4_attachment(
     if security is None:
         raise ValueError("AS4 SOAP envelope must contain a wsse:Security header")
 
-    cert = x509.load_pem_x509_certificate(raw_cert)
     bst_id = "X509-ENC-" + uuid.uuid4().hex
     bst = etree.SubElement(security, "{%s}BinarySecurityToken" % WSSE)
     bst.set("{%s}Id" % WSU, bst_id)
     bst.set("EncodingType", BST_ENCODING)
     bst.set("ValueType", X509_VALUE)
-    bst.text = base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode("ascii")
+    bst.text = base64.b64encode(
+        recipient_cert.public_bytes(serialization.Encoding.DER)
+    ).decode("ascii")
 
     encrypted_data_id = "ED-" + uuid.uuid4().hex
     encrypted_key_id = "EK-" + uuid.uuid4().hex
-    encrypted_data = etree.SubElement(security, "{%s}EncryptedData" % XENC)
+
+    encrypted_data = etree.SubElement(
+        security, "{%s}EncryptedData" % XENC
+    )
     encrypted_data.set("{%s}Id" % WSU, encrypted_data_id)
     encrypted_data.set("Type", "http://www.w3.org/2001/04/xmlenc#Content")
-    method = etree.SubElement(encrypted_data, "{%s}EncryptionMethod" % XENC, Algorithm=XENC11 + "#aes256-gcm")
-    cipher_ref = etree.SubElement(encrypted_data, "{%s}CipherReference" % XENC, URI=content_id)
-
-    encrypted_key_node = etree.SubElement(security, "{%s}EncryptedKey" % XENC)
+    etree.SubElement(
+        encrypted_data,
+        "{%s}EncryptionMethod" % XENC,
+        Algorithm=AES128_GCM,
+    )
+    encrypted_key_node = etree.SubElement(
+        security, "{%s}EncryptedKey" % XENC
+    )
     encrypted_key_node.set("{%s}Id" % WSU, encrypted_key_id)
-    etree.SubElement(encrypted_key_node, "{%s}EncryptionMethod" % XENC, Algorithm=XENC11 + "#rsa-oaep")
-    key_info = etree.SubElement(encrypted_key_node, "{http://www.w3.org/2000/09/xmldsig#}KeyInfo")
-    token_ref = etree.SubElement(key_info, "{%s}SecurityTokenReference" % WSSE)
-    etree.SubElement(token_ref, "{%s}Reference" % WSSE, URI="#" + bst_id, ValueType=X509_VALUE)
-    reference_list = etree.SubElement(encrypted_key_node, "{%s}ReferenceList" % XENC)
-    etree.SubElement(reference_list, "{%s}DataReference" % XENC, URI="#" + encrypted_data_id)
-    cipher_data = etree.SubElement(encrypted_key_node, "{%s}CipherData" % XENC)
-    etree.SubElement(cipher_data, "{%s}CipherValue" % XENC).text = base64.b64encode(encrypted_key).decode("ascii")
-    return As4EncryptedPayload(
-        soap_envelope=etree.tostring(root, encoding="utf-8", xml_declaration=True),
-        attachment=ciphertext,
-        content_id=content_id,
+    oaep = etree.SubElement(
+        encrypted_key_node,
+        "{%s}EncryptionMethod" % XENC,
+        Algorithm=RSA_OAEP,
+    )
+    etree.SubElement(
+        oaep, "{%s}DigestMethod" % DS,
+        Algorithm="http://www.w3.org/2001/04/xmlenc#sha256",
+    )
+    etree.SubElement(
+        oaep, "{%s}MGF" % XENC11,
+        Algorithm="http://www.w3.org/2009/xmlenc11#mgf1sha256",
     )
 
+    key_info = etree.SubElement(
+        encrypted_key_node, "{%s}KeyInfo" % DS
+    )
+    token_ref = etree.SubElement(
+        key_info, "{%s}SecurityTokenReference" % WSSE
+    )
+    etree.SubElement(
+        token_ref, "{%s}Reference" % WSSE,
+        URI="#" + bst_id,
+        ValueType=X509_VALUE,
+    )
+
+    reference_list = etree.SubElement(
+        encrypted_key_node, "{%s}ReferenceList" % XENC
+    )
+    etree.SubElement(
+        reference_list, "{%s}DataReference" % XENC,
+        URI="#" + encrypted_data_id,
+    )
+
+    cipher_data = etree.SubElement(
+        encrypted_key_node, "{%s}CipherData" % XENC
+    )
+    etree.SubElement(
+        cipher_data, "{%s}CipherValue" % XENC
+    ).text = base64.b64encode(encrypted_key).decode("ascii")
+
+    cipher_data = etree.SubElement(
+        encrypted_data, "{%s}CipherData" % XENC
+    )
+    cipher_reference = etree.SubElement(
+        cipher_data, "{%s}CipherReference" % XENC,
+        URI=content_id,
+    )
+
+    return As4EncryptedPayload(
+        soap_envelope=etree.tostring(
+            root, encoding="utf-8", xml_declaration=True
+        ),
+        attachment=encrypted_payload,
+        content_id=content_id,
+    )
 
 def extract_ap_certificate_id(certificate_pem: str | bytes) -> str:
     """Return the Peppol AP identifier from the certificate subject CNAME."""
@@ -908,18 +1004,20 @@ def build_native_as4_mime(
     headers = (
         f'MIME-Version: 1.0{crlf}'
         f'Content-Type: multipart/related; type="application/soap+xml"; '
-        f'start="<tassili-soap>"; boundary="{boundary}"{crlf}'
+        f'start="<tassili-soap>"; start-info="application/soap+xml"; boundary="{boundary}"{crlf}'
         f'{crlf}'
     )
     soap_part = (
         f"--{boundary}{crlf}"
         f'Content-Type: application/soap+xml; charset=UTF-8; action="{action}"{crlf}'
+        f'Content-Transfer-Encoding: binary{crlf}'
         f'Content-ID: <tassili-soap>{crlf}'
         f'{crlf}'
     ).encode("ascii") + signed_soap + crlf.encode("ascii")
     payload_part = (
         f"--{boundary}{crlf}"
         f'Content-Type: application/octet-stream{crlf}'
+        f'Content-Transfer-Encoding: binary{crlf}'
         f'Content-ID: {content_id}{crlf}'
         f'{crlf}'
     ).encode("ascii") + encrypted_payload + crlf.encode("ascii")
@@ -960,20 +1058,33 @@ class NativeAs4Transport:
             validate_x509_material(signing_cert, signing_key)
             validate_peppol_certificate(signing_cert, trust_bundle_pem=trust)
             smp = PeppolSmpClient(timeout=self.timeout)
-            endpoint = smp.fetch_as4_endpoint(receiver, document_type_id, process_id, self.sml_domain)
+            endpoint = smp.fetch_as4_endpoint(
+                receiver, document_type_id, process_id, self.sml_domain,
+                trust_bundle_pem=trust,
+            )
             require_business_level_signature(endpoint)
             sender_ap_id = extract_ap_certificate_id(signing_cert)
             receiver_ap_id = extract_ap_certificate_id(endpoint.certificate.encode("utf-8"))
             sbdh = build_sbdh(document, route, country_c1=self.country_c1)
             soap = build_as4_soap_envelope(
                 route, payload_content_id="cid:tassili-payload", message_id=message_id,
-                initiator_ap_id=sender_ap_id, responder_ap_id=receiver_ap_id
+                initiator_ap_id=sender_ap_id, responder_ap_id=receiver_ap_id,
+                service_type=endpoint.process_id_type,
+                action=f"{endpoint.document_id_scheme}::{endpoint.document_type_id}",
             )
-            encrypted = encrypt_as4_attachment(soap, sbdh, endpoint.certificate)
+            # Peppol/eDelivery requires message signing before encryption.
+            # The signature covers the original SBDH payload; encryption then
+            # protects that payload without invalidating the signature.
             signed = sign_as4_soap_with_attachment(
-                encrypted.soap_envelope, encrypted.attachment, signing_cert, signing_key
+                soap, sbdh, signing_cert, signing_key
             )
-            mime = build_native_as4_mime(signed, encrypted.attachment)
+            encrypted = encrypt_as4_attachment(
+                signed, sbdh, endpoint.certificate
+            )
+            mime = build_native_as4_mime(
+                encrypted.soap_envelope, encrypted.attachment,
+                action=f"{endpoint.document_id_scheme}::{endpoint.document_type_id}",
+            )
             if not endpoint.address.lower().startswith("https://"):
                 raise ValueError("Peppol AS4 endpoint must use HTTPS")
             host = endpoint.address.split("://", 1)[1].split("/", 1)[0]

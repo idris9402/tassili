@@ -113,3 +113,80 @@ def test_credit_note_uses_creditnote_root():
     root = ET.fromstring(to_ubl(invoice))
     assert root.tag.endswith("CreditNote")
     assert root.find("cbc:CreditNoteTypeCode", NS).text == "381"
+
+def test_ubl_header_sequence_due_date_and_note():
+    invoice = inv()
+    invoice.due_date = __import__("datetime").date(2026, 12, 31)
+    invoice.note = "Payment for December services"
+    invoice.order_reference = "PO-2026-12"
+    root = ET.fromstring(to_ubl(invoice))
+
+    tags = [
+        child.tag.split("}")[-1]
+        for child in root
+    ]
+    assert tags.index("IssueDate") < tags.index("DueDate")
+    assert tags.index("DueDate") < tags.index("InvoiceTypeCode")
+    assert tags.index("InvoiceTypeCode") < tags.index("Note")
+    assert tags.index("Note") < tags.index("DocumentCurrencyCode")
+    assert tags.index("DocumentCurrencyCode") < tags.index("BuyerReference")
+    assert tags.index("BuyerReference") < tags.index("OrderReference")
+    assert tags.index("OrderReference") < tags.index("AccountingSupplierParty")
+    assert tags.index("AccountingSupplierParty") < tags.index("AccountingCustomerParty")
+    assert tags.index("AccountingCustomerParty") < tags.index("PaymentMeans")
+    assert tags.index("PaymentMeans") < tags.index("TaxTotal")
+    assert tags.index("TaxTotal") < tags.index("LegalMonetaryTotal")
+    assert tags.index("LegalMonetaryTotal") < tags.index("InvoiceLine")
+
+
+def test_credit_note_header_sequence():
+    invoice = inv()
+    invoice.type_code = "381"
+    invoice.due_date = __import__("datetime").date(2026, 12, 31)
+    invoice.note = "Credit note reason"
+    root = ET.fromstring(to_ubl(invoice))
+
+    tags = [child.tag.split("}")[-1] for child in root]
+    assert tags.index("IssueDate") < tags.index("DueDate")
+    assert tags.index("DueDate") < tags.index("CreditNoteTypeCode")
+    assert tags.index("CreditNoteTypeCode") < tags.index("Note")
+    assert tags.index("Note") < tags.index("DocumentCurrencyCode")
+
+
+def test_ubl_nested_sequences_payment_party_and_line():
+    invoice = inv()
+    invoice.payment_id = "PMT-42"
+    root = ET.fromstring(to_ubl(invoice))
+
+    supplier = root.find("cac:AccountingSupplierParty/cac:Party", NS)
+    assert supplier is not None
+    supplier_tags = [child.tag.split("}")[-1] for child in supplier]
+    assert supplier_tags.index("EndpointID") < supplier_tags.index("PartyName")
+    assert supplier_tags.index("PartyName") < supplier_tags.index("PostalAddress")
+    assert supplier_tags.index("PostalAddress") < supplier_tags.index("PartyTaxScheme")
+    assert supplier_tags.index("PartyTaxScheme") < supplier_tags.index("PartyLegalEntity")
+
+    payment = root.find("cac:PaymentMeans", NS)
+    assert payment is not None
+    payment_tags = [child.tag.split("}")[-1] for child in payment]
+    assert payment_tags.index("PaymentMeansCode") < payment_tags.index("PaymentID")
+    assert payment_tags.index("PaymentID") < payment_tags.index("PayeeFinancialAccount")
+
+    account = payment.find("cac:PayeeFinancialAccount", NS)
+    assert account is not None
+    account_tags = [child.tag.split("}")[-1] for child in account]
+    assert account_tags.index("ID") < account_tags.index("FinancialInstitutionBranch")
+
+    line = root.find("cac:InvoiceLine", NS)
+    assert line is not None
+    line_tags = [child.tag.split("}")[-1] for child in line]
+    assert line_tags.index("ID") < line_tags.index("InvoicedQuantity")
+    assert line_tags.index("InvoicedQuantity") < line_tags.index("LineExtensionAmount")
+    assert line_tags.index("LineExtensionAmount") < line_tags.index("Item")
+    assert line_tags.index("Item") < line_tags.index("Price")
+
+    item = line.find("cac:Item", NS)
+    assert item is not None
+    item_tags = [child.tag.split("}")[-1] for child in item]
+    assert item_tags.index("Description") < item_tags.index("Name")
+    assert item_tags.index("Name") < item_tags.index("ClassifiedTaxCategory")
