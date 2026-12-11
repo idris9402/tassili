@@ -201,7 +201,7 @@ La génération PDF est distincte de la validation de conformité. Un PDF produi
 - [x] PostgreSQL backend
 - [x] Stockage documentaire / archivage
 - [x] Audit trail consultable
-- [ ] Réception et archivage
+- [x] Réception et archivage (authenticated inbound document intake + idempotent SHA-256 archive)
 - [ ] Intégration avec un opérateur de transmission autorisé
 - [ ] Tests de conformité externes avant toute revendication de certification
 
