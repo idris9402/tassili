@@ -19,7 +19,16 @@ import xml.etree.ElementTree as ET
 
 
 
-PEPPOL_BILLING_DOCUMENT_TYPE = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+PEPPOL_BILLING_DOCUMENT_TYPE = (
+    "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2::Invoice##"
+    "urn:cen.eu:en16931:2017#compliant#"
+    "urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1"
+)
+PEPPOL_BILLING_CREDIT_NOTE_DOCUMENT_TYPE = (
+    "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2::CreditNote##"
+    "urn:cen.eu:en16931:2017#compliant#"
+    "urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1"
+)
 PEPPOL_BILLING_PROCESS = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 PEPPOL_BILLING_CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0"
 PEPPOL_AS4_TRANSPORT_PROFILE = "peppol-transport-as4-v2_0"
