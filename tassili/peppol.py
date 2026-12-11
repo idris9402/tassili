@@ -12,6 +12,7 @@ from typing import Any, Dict, Protocol
 import uuid
 import hashlib
 import base64
+import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
@@ -436,11 +437,15 @@ class PeppolSmpClient:
         document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE,
         process_id: str = PEPPOL_BILLING_PROCESS,
         sml_domain: str | None = None,
+        trust_bundle_pem: str | bytes | None = None,
     ) -> PeppolEndpoint:
-        endpoints = self.fetch_service_metadata(participant, document_type_id, process_id, sml_domain)
+        endpoints = self.fetch_service_metadata(
+            participant, document_type_id, process_id, sml_domain,
+            trust_bundle_pem=trust_bundle_pem,
+        )
         for endpoint in endpoints:
             if endpoint.transport_profile == PEPPOL_AS4_TRANSPORT_PROFILE and endpoint.certificate and endpoint_is_active(endpoint):
-                validate_peppol_certificate(endpoint.certificate)
+                validate_peppol_certificate(endpoint.certificate, trust_bundle_pem=trust_bundle_pem)
                 return endpoint
         raise PeppolSmpLookupError("No active AS4 endpoint with certificate found")
 
@@ -450,6 +455,7 @@ class PeppolSmpClient:
         document_type_id: str = PEPPOL_BILLING_DOCUMENT_TYPE,
         process_id: str = PEPPOL_BILLING_PROCESS,
         sml_domain: str | None = None,
+        trust_bundle_pem: str | bytes | None = None,
     ) -> list[PeppolEndpoint]:
         base = self.base_url or lookup_smp_base_url(
             participant,
@@ -908,18 +914,20 @@ def build_native_as4_mime(
     headers = (
         f'MIME-Version: 1.0{crlf}'
         f'Content-Type: multipart/related; type="application/soap+xml"; '
-        f'start="<tassili-soap>"; boundary="{boundary}"{crlf}'
+        f'start="<tassili-soap>"; start-info="application/soap+xml"; boundary="{boundary}"{crlf}'
         f'{crlf}'
     )
     soap_part = (
         f"--{boundary}{crlf}"
-        f'Content-Type: application/soap+xml; charset=UTF-8; action="{action}"{crlf}'
+        f'Content-Type: application/soap+xml; charset=UTF-8{crlf}'
+        f'Content-Transfer-Encoding: binary{crlf}'
         f'Content-ID: <tassili-soap>{crlf}'
         f'{crlf}'
     ).encode("ascii") + signed_soap + crlf.encode("ascii")
     payload_part = (
         f"--{boundary}{crlf}"
         f'Content-Type: application/octet-stream{crlf}'
+        f'Content-Transfer-Encoding: binary{crlf}'
         f'Content-ID: {content_id}{crlf}'
         f'{crlf}'
     ).encode("ascii") + encrypted_payload + crlf.encode("ascii")
@@ -960,7 +968,10 @@ class NativeAs4Transport:
             validate_x509_material(signing_cert, signing_key)
             validate_peppol_certificate(signing_cert, trust_bundle_pem=trust)
             smp = PeppolSmpClient(timeout=self.timeout)
-            endpoint = smp.fetch_as4_endpoint(receiver, document_type_id, process_id, self.sml_domain)
+            endpoint = smp.fetch_as4_endpoint(
+                receiver, document_type_id, process_id, self.sml_domain,
+                trust_bundle_pem=trust,
+            )
             require_business_level_signature(endpoint)
             sender_ap_id = extract_ap_certificate_id(signing_cert)
             receiver_ap_id = extract_ap_certificate_id(endpoint.certificate.encode("utf-8"))
