@@ -34,6 +34,25 @@ def inspect_facturx(pdf_bytes: bytes) -> FacturXInspection:
     xml_present = FACTURX_FILENAME in pdf.attachments
     filename = FACTURX_FILENAME if xml_present else None
 
+    # Factur-X requires the invoice XML to be associated with the document
+    # through an AF entry and an /AFRelationship value of /Data.
+    attachment_relationship_ok = False
+    attachment_mime_ok = False
+    if xml_present:
+        try:
+            spec = pdf.attachments[FACTURX_FILENAME]
+            attachment_mime_ok = str(spec.obj.get("/EF", {}).get("/F", {}).get("/Subtype", "")) in {
+                "/text#2Fxml", "/application#2Fxml", "/text/xml", "/application/xml"
+            }
+            af_entries = list(pdf.Root.get("/AF", []))
+            attachment_relationship_ok = any(
+                str(entry.get("/AFRelationship", "")) == "/Data"
+                for entry in af_entries
+                if entry is not None
+            )
+        except Exception:
+            attachment_relationship_ok = False
+
     xmp = b""
     metadata = pdf.Root.get("/Metadata")
     if metadata is not None:
@@ -47,7 +66,7 @@ def inspect_facturx(pdf_bytes: bytes) -> FacturXInspection:
         return m.group(1).decode("utf-8", "replace").strip() if m else None
 
     return FacturXInspection(
-        embedded_xml=xml_present,
+        embedded_xml=xml_present and attachment_relationship_ok and attachment_mime_ok,
         filename=filename,
         profile=tag("fx:ConformanceLevel"),
         pdfa_part=tag("pdfaid:part"),
