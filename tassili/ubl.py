@@ -96,7 +96,17 @@ def to_ubl(invoice):
 
     _e(root, "ID", invoice.number)
     _e(root, "IssueDate", invoice.issue_date.isoformat())
+
+    # UBL 2.1 Invoice/CreditNote use a strict xsd:sequence.
+    # Keep optional header fields in the normative order before party/payment totals.
+    if invoice.due_date:
+        _e(root, "DueDate", invoice.due_date.isoformat())
+
     _e(root, "CreditNoteTypeCode" if credit else "InvoiceTypeCode", invoice.type_code)
+
+    if invoice.note:
+        _e(root, "Note", invoice.note)
+
     _e(root, "DocumentCurrencyCode", invoice.currency)
 
     if invoice.buyer_reference:
@@ -110,14 +120,9 @@ def to_ubl(invoice):
         _e(ref, "ID", invoice.preceding_invoice)
         if invoice.preceding_invoice_date:
             _e(ref, "IssueDate", invoice.preceding_invoice_date.isoformat())
-    if invoice.note:
-        _e(root, "Note", invoice.note)
 
     _party(root, "AccountingSupplierParty", invoice.seller, require_endpoint=peppol)
     _party(root, "AccountingCustomerParty", invoice.buyer, require_endpoint=peppol)
-
-    if invoice.due_date:
-        _e(root, "DueDate", invoice.due_date.isoformat())
 
     if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id:
         payment = _a(root, "PaymentMeans")
