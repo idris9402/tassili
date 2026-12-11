@@ -49,7 +49,7 @@ Pour valider le XML contre les artefacts officiels (XSD, EN 16931, Peppol), voir
 3. Un message d'erreur peu clair.
 4. Ce que vos clients attendent en entrée (Excel, CSV, export de leur logiciel).
 
-Cas déjà connus comme non couverts : les **acomptes** et les **références à une facture précédente** (pour les avoirs) n'ont pas de champ dédié pour le moment. Dites-nous si c'est bloquant.
+Des cas types fictifs sont dans `examples/cas-types/` (franchise en base, plusieurs taux de TVA, facture finale après acompte, facture déjà réglée, avoir 381 avec référence). Pas encore gérés : la facture d'acompte elle-même et l'avoir 503. Dites-nous si c'est bloquant.
 
 ## 5. Envoyer un retour
 

@@ -14,7 +14,8 @@ from .csv_import import load_csv
 
 def _report(inv, res):
     status = "\033[32mOK\033[0m" if res["ok"] else "\033[31mERREUR\033[0m"
-    print(f"Facture {inv.number}: {status}  HT {inv.total_net} · TVA {inv.total_vat} · TTC {inv.total_gross} {inv.currency}")
+    print(f"Facture {inv.number}: {status}  HT {inv.total_net} · TVA {inv.total_vat} · TTC {inv.total_gross} {inv.currency}"
+          + (f" · net à payer {inv.amount_due}" if inv.prepaid_amount else ""))
     for e in res["errors"]:
         print("  ✗", e)
     for w in res["warnings"]:

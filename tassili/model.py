@@ -59,6 +59,10 @@ class Invoice:
     payment_bic: Optional[str] = None
     note: Optional[str] = None
     profile: str = "eu"
+    prepaid_amount: Decimal = Decimal("0")            # BT-113: already paid (deposit, settled at issue)
+    preceding_invoice: Optional[str] = None           # BT-25: number of the invoice a credit note refers to
+    preceding_invoice_date: Optional[date] = None     # BT-26
+    vat_exemption_reason: Optional[str] = None        # BT-120, falls back to note
 
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
@@ -82,6 +86,15 @@ class Invoice:
     @property
     def total_gross(self) -> Decimal:
         return money(self.total_net + self.total_vat)
+
+    @property
+    def amount_due(self) -> Decimal:
+        """BT-115: amount due for payment (total with VAT minus what is already paid)."""
+        return money(self.total_gross - self.prepaid_amount)
+
+    @property
+    def exemption_text(self) -> Optional[str]:
+        return self.vat_exemption_reason or self.note
 
     @classmethod
     def from_dict(cls, d: dict) -> "Invoice":
@@ -115,6 +128,11 @@ class Invoice:
             payment_bic=d.get("payment_bic"),
             note=d.get("note"),
             profile=d.get("profile", "eu"),
+            prepaid_amount=money(Decimal(str(d.get("prepaid_amount", 0)))),
+            preceding_invoice=d.get("preceding_invoice"),
+            preceding_invoice_date=(date.fromisoformat(d["preceding_invoice_date"])
+                                    if d.get("preceding_invoice_date") else None),
+            vat_exemption_reason=d.get("vat_exemption_reason"),
         )
 
     @classmethod

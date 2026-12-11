@@ -17,6 +17,7 @@ PEPPOL_CUSTOMIZATION_ID = (
     "urn:fdc:peppol.eu:2017:poacc:billing:3.0"
 )
 PEPPOL_PROFILE_ID = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
+EXEMPT_CATEGORIES = {"E", "AE", "K", "G", "O"}   # categories that need an exemption reason
 
 
 def _e(parent, tag, text=None, **attrs):
@@ -103,6 +104,12 @@ def to_ubl(invoice):
     if invoice.order_reference:
         order = _a(root, "OrderReference")
         _e(order, "ID", invoice.order_reference)
+    if invoice.preceding_invoice:
+        billing = _a(root, "BillingReference")
+        ref = _a(billing, "InvoiceDocumentReference")
+        _e(ref, "ID", invoice.preceding_invoice)
+        if invoice.preceding_invoice_date:
+            _e(ref, "IssueDate", invoice.preceding_invoice_date.isoformat())
     if invoice.note:
         _e(root, "Note", invoice.note)
 
@@ -134,6 +141,8 @@ def to_ubl(invoice):
         tax_category = _a(subtotal, "TaxCategory")
         _e(tax_category, "ID", category)
         _e(tax_category, "Percent", f"{rate:.2f}")
+        if category in EXEMPT_CATEGORIES and invoice.exemption_text:
+            _e(tax_category, "TaxExemptionReason", invoice.exemption_text)
         tax_scheme = _a(tax_category, "TaxScheme")
         _e(tax_scheme, "ID", "VAT")
 
@@ -141,7 +150,9 @@ def to_ubl(invoice):
     _amount(monetary, "LineExtensionAmount", invoice.total_net, invoice.currency)
     _amount(monetary, "TaxExclusiveAmount", invoice.total_net, invoice.currency)
     _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, invoice.currency)
-    _amount(monetary, "PayableAmount", invoice.total_gross, invoice.currency)
+    if invoice.prepaid_amount:
+        _amount(monetary, "PrepaidAmount", invoice.prepaid_amount, invoice.currency)
+    _amount(monetary, "PayableAmount", invoice.amount_due, invoice.currency)
 
     for index, line in enumerate(invoice.lines, 1):
         line_node = _a(root, "CreditNoteLine" if credit else "InvoiceLine")

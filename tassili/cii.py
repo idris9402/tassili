@@ -13,6 +13,7 @@ for _p, _u in NS.items():
     ET.register_namespace(_p, _u)
 
 PROFILE_EN16931 = "urn:cen.eu:en16931:2017"
+EXEMPT_CATEGORIES = {"E", "AE", "K", "G", "O"}   # categories that need an exemption reason
 
 
 def _q(tag: str) -> str:
@@ -105,6 +106,8 @@ def to_cii(inv: Invoice) -> bytes:
         t = _el(st, "ram:ApplicableTradeTax")
         _el(t, "ram:CalculatedAmount", g["tax"])
         _el(t, "ram:TypeCode", "VAT")
+        if cat in EXEMPT_CATEGORIES and inv.exemption_text:
+            _el(t, "ram:ExemptionReason", inv.exemption_text)
         _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", cat)
         _el(t, "ram:RateApplicablePercent", _rate(rate))
@@ -115,7 +118,14 @@ def to_cii(inv: Invoice) -> bytes:
     _el(ms, "ram:TaxBasisTotalAmount", inv.total_net)
     _el(ms, "ram:TaxTotalAmount", inv.total_vat, currencyID=inv.currency)
     _el(ms, "ram:GrandTotalAmount", inv.total_gross)
-    _el(ms, "ram:DuePayableAmount", inv.total_gross)
+    if inv.prepaid_amount:
+        _el(ms, "ram:TotalPrepaidAmount", inv.prepaid_amount)
+    _el(ms, "ram:DuePayableAmount", inv.amount_due)
+    if inv.preceding_invoice:
+        ref = _el(st, "ram:InvoiceReferencedDocument")
+        _el(ref, "ram:IssuerAssignedID", inv.preceding_invoice)
+        if inv.preceding_invoice_date:
+            _date(ref, "ram:FormattedIssueDateTime", inv.preceding_invoice_date)
 
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)

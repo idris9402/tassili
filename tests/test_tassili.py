@@ -112,3 +112,73 @@ def test_cli_convert_ubl_writes_ubl_and_default_stays_cii(tmp_path, capsys):
     cii = next(p for p in out.iterdir() if not p.name.endswith(".ubl.xml")).read_bytes()
     assert b"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" in ubl
     assert b"CrossIndustryInvoice" in cii
+
+
+# ---- cas types (examples/cas-types) -------------------------------------
+import glob
+import xml.etree.ElementTree as _ET
+from decimal import Decimal as _D
+
+from tassili.cii import to_cii as _to_cii
+from tassili.ubl import to_ubl as _to_ubl
+
+_CASDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples", "cas-types")
+_CAS = sorted(glob.glob(os.path.join(_CASDIR, "*.json")))
+
+
+def _load(name):
+    return Invoice.from_json(os.path.join(_CASDIR, f"{name}.json"))
+
+
+def test_cas_types_are_valid_and_serialize_to_wellformed_xml():
+    assert len(_CAS) == 5
+    for path in _CAS:
+        inv = Invoice.from_json(path)
+        assert validate(inv)["ok"], path
+        _ET.fromstring(_to_cii(inv))
+        _ET.fromstring(_to_ubl(inv))
+
+
+def test_prepaid_amount_reduces_the_amount_due_in_both_syntaxes():
+    inv = _load("03-facture-finale-apres-acompte")
+    assert inv.total_gross == _D("2400.00") and inv.amount_due == _D("1800.00")
+    cii = _to_cii(inv).decode()
+    assert "<ram:TotalPrepaidAmount>600.00</ram:TotalPrepaidAmount>" in cii
+    assert "<ram:DuePayableAmount>1800.00</ram:DuePayableAmount>" in cii
+    ubl = _to_ubl(inv).decode()
+    assert ">600.00</cbc:PrepaidAmount>" in ubl and ">1800.00</cbc:PayableAmount>" in ubl
+
+
+def test_fully_paid_invoice_has_zero_amount_due_and_no_payment_means():
+    inv = _load("04-facture-deja-reglee")
+    assert inv.amount_due == _D("0.00") and inv.payment_iban is None
+    assert "PaymentMeans" not in _to_ubl(inv).decode()
+
+
+def test_credit_note_references_the_original_invoice():
+    inv = _load("05-avoir-381")
+    cii = _to_cii(inv).decode()
+    assert "<ram:IssuerAssignedID>F-2026-0042</ram:IssuerAssignedID>" in cii
+    ubl = _to_ubl(inv).decode()
+    assert "BillingReference" in ubl and ">F-2026-0042</cbc:ID>" in ubl
+    bare = Invoice.from_dict({**__import__("json").load(open(os.path.join(_CASDIR, "05-avoir-381.json"), encoding="utf-8")),
+                              "preceding_invoice": None, "preceding_invoice_date": None})
+    assert any("référence" in w for w in validate(bare)["warnings"])
+
+
+def test_franchise_en_base_writes_the_exemption_reason():
+    inv = _load("01-franchise-en-base")
+    assert "<ram:ExemptionReason>TVA non applicable, art. 293 B du CGI</ram:ExemptionReason>" in _to_cii(inv).decode()
+    assert "TaxExemptionReason" in _to_ubl(inv).decode()
+
+
+def test_vat_is_rounded_once_per_rate():
+    inv = _load("02-plusieurs-taux-tva")
+    assert inv.total_vat == sum((g["tax"] for g in inv.vat_breakdown().values()), _D("0"))
+    assert len(inv.vat_breakdown()) == 4
+
+
+def test_negative_prepaid_amount_is_an_error():
+    inv = _load("03-facture-finale-apres-acompte")
+    inv.prepaid_amount = _D("-1")
+    assert not validate(inv)["ok"]
