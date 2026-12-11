@@ -7,7 +7,7 @@ must be validated against the applicable specification before transmission.
 """
 
 from decimal import Decimal
-from xml.etree.ElementTree import Element, SubElement, tostring
+from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
 from .e_reporting import (
     B2CAggregate,
@@ -49,8 +49,8 @@ def _root(name: str):
 
 
 def _bytes(root) -> bytes:
-    ET = __import__("xml.etree.ElementTree", fromlist=["register_namespace"])
-    ET.register_namespace("", NS)
+    register_namespace("", NS)
+    from xml.etree import ElementTree as ET
     ET.indent(root)
     return tostring(root, encoding="utf-8", xml_declaration=True)
 
