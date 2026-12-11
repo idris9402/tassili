@@ -8,6 +8,7 @@ from .validation import (
 )
 from .standards import EN16931_VERSION, PEPPOL_BIS_BILLING_VERSION, PEPPOL_RELEASE, FACTURX_PROFILES
 from .facturx import FacturXInspection, inspect_facturx, validate_facturx
+from .france import FranceValidationResult, validate_french_invoice, validate_siren
 from .peppol import (
     DeliveryResult, DryRunPeppolTransport, HttpPeppolTransport,
     PeppolParticipant, PeppolRoute, PeppolEndpoint, PeppolSmpClient,
@@ -22,6 +23,7 @@ __all__ = [
     "validate_ubl", "validate_cii", "validate_xml",
     "EN16931_VERSION", "PEPPOL_BIS_BILLING_VERSION", "PEPPOL_RELEASE", "FACTURX_PROFILES",
     "FacturXInspection", "inspect_facturx", "validate_facturx",
+    "FranceValidationResult", "validate_french_invoice", "validate_siren",
     "DeliveryResult", "DryRunPeppolTransport", "HttpPeppolTransport", "PeppolParticipant", "PeppolRoute", "PeppolEndpoint",
     "PeppolSmpClient", "PeppolSmpLookupError", "make_participant", "sign_as4_soap_with_attachment", "encrypt_as4_attachment", "build_native_as4_mime", "parse_as4_receipt", "extract_ap_certificate_id", "require_business_level_signature",
     "lookup_smp_base_url", "build_smp_service_url", "parse_smp_service_metadata", "endpoint_is_active", "sign_as4_soap_envelope", "validate_x509_material", "validate_peppol_certificate", "PeppolSecurityMaterial",
