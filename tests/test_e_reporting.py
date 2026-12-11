@@ -9,8 +9,19 @@ from tassili.e_reporting import (
 
 
 def test_b2c_aggregate_requires_vat_breakdown():
-    report = B2CAggregate("123456789", "2026-12", date(2026, 12, 1), "PS")
+    report = B2CAggregate("123456789", "2026-12", date(2026, 12, 1), "SERVICES")
     assert "at least one VAT rate aggregate is required" in validate_b2c_aggregate(report)
+
+
+def test_b2c_aggregate_supports_daily_count_and_currency():
+    report = B2CAggregate(
+        "123456789", "2026-12", date(2026, 12, 1), "GOODS",
+        vat=[VatAmount(20, 100, 20)],
+        transaction_count=4,
+        foreign_vat_due_eur=5,
+        currency="USD",
+    )
+    assert validate_b2c_aggregate(report) == []
 
 
 def test_international_transaction():
@@ -21,7 +32,7 @@ def test_international_transaction():
         supplier_country="FR",
         customer_country="BE",
         foreign_party_id="BE0123456789",
-        category="PS",
+        category="SERVICES",
         currency="EUR",
         vat=[VatAmount(20, Decimal("100"), Decimal("20"))],
         total_net=100,
@@ -38,7 +49,7 @@ def test_international_transaction_rejects_same_country():
         supplier_country="FR",
         customer_country="FR",
         foreign_party_id="FR123",
-        category="LB",
+        category="GOODS",
         currency="EUR",
         vat=[VatAmount(20, 100, 20)],
         total_net=100,
