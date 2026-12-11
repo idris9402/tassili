@@ -9,6 +9,7 @@ import base64
 import hashlib
 import hmac
 import os
+import xml.etree.ElementTree as ET
 from typing import Any, Dict, Optional
 
 try:
@@ -327,6 +328,46 @@ def archive_document(
     except Exception as exc:
         raise HTTPException(status_code=404, detail="invoice or organization not found") from exc
 
+
+@app.post("/v1/inbound/documents")
+def receive_inbound_document(
+    payload: Dict[str, Any],
+    identity: Dict[str, Any] = Depends(require_org_access),
+) -> Dict[str, Any]:
+    """Receive and idempotently archive an inbound invoice/document.
+
+    This endpoint records the received bytes and a SHA-256 digest. It does not
+    claim that the document is compliant or that it was delivered by a Peppol
+    Access Point; transport authentication remains the operator's responsibility.
+    """
+    filename = str(payload.get("filename", "")).strip()
+    mime_type = str(payload.get("mime_type", "application/octet-stream")).strip()
+    content_b64 = str(payload.get("content_base64", ""))
+    message_id = str(payload.get("message_id", "")).strip() or None
+    if not filename or not content_b64:
+        raise HTTPException(status_code=422, detail="filename and content_base64 are required")
+    try:
+        content = base64.b64decode(content_b64, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="content_base64 is invalid") from exc
+    if not content:
+        raise HTTPException(status_code=422, detail="document content is empty")
+    if len(content) > MAX_BODY_SIZE:
+        raise HTTPException(status_code=413, detail="document too large")
+
+    if "xml" in mime_type.lower() or content.lstrip().startswith(b"<"):
+        try:
+            ET.fromstring(content)
+        except ET.ParseError as exc:
+            raise HTTPException(status_code=422, detail="inbound XML is not well-formed") from exc
+
+    try:
+        return store.receive_document(
+            identity["_organization_id"], filename, mime_type, content,
+            identity.get("email", "user"), message_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.get("/v1/documents")
 def list_documents(
