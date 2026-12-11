@@ -24,6 +24,8 @@ class FacturXInspection:
     profile: Optional[str]
     pdfa_part: Optional[str]
     pdfa_conformance: Optional[str]
+    attachment_relationship: Optional[str]
+    attachment_mime_type: Optional[str]
 
 
 def inspect_facturx(pdf_bytes: bytes) -> FacturXInspection:
@@ -71,6 +73,8 @@ def inspect_facturx(pdf_bytes: bytes) -> FacturXInspection:
         profile=tag("fx:ConformanceLevel"),
         pdfa_part=tag("pdfaid:part"),
         pdfa_conformance=tag("pdfaid:conformance"),
+        attachment_relationship="/Data" if attachment_relationship_ok else None,
+        attachment_mime_type="xml" if attachment_mime_ok else None,
     )
 
 
