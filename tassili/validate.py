@@ -125,8 +125,17 @@ def validate(inv: Invoice, profile: Optional[str] = None) -> dict:
             errors.append(f"Ligne {i} : catégorie {l.vat_category} exige un taux de 0 %")
         if french and inv.seller.country.upper() == "FR" and l.vat_rate not in VALID_RATES_FR:
             warnings.append(f"Ligne {i} : taux {l.vat_rate} % inhabituel en France")
-        if l.vat_category in {"E", "AE", "K", "G"} and not inv.note:
-            warnings.append(f"Ligne {i} : ajoutez la mention d'exonération dans la note")
+        if l.vat_category in {"E", "AE", "K", "G"} and not inv.exemption_text:
+            warnings.append(f"Ligne {i} : ajoutez la mention d'exonération (vat_exemption_reason ou note)")
+
+    if inv.prepaid_amount < 0:
+        errors.append("Le montant déjà payé ne peut pas être négatif (BT-113)")
+    elif inv.prepaid_amount > inv.total_gross:
+        warnings.append("Le montant déjà payé dépasse le total TTC : le net à payer sera négatif")
+    if inv.type_code == "381" and not inv.preceding_invoice:
+        warnings.append("Avoir sans référence à la facture d'origine (preceding_invoice, BT-25)")
+    if inv.preceding_invoice_date and not inv.preceding_invoice:
+        errors.append("preceding_invoice_date est renseignée sans preceding_invoice")
 
     if inv.payment_iban and not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}", inv.payment_iban.replace(" ", "")):
         errors.append("IBAN mal formé")

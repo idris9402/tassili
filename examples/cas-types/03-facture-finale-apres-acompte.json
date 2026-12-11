@@ -1,0 +1,36 @@
+{
+  "number": "F-2026-0103",
+  "issue_date": "2026-12-01",
+  "due_date": "2026-12-31",
+  "currency": "EUR",
+  "payment_iban": "FR7630006000011234567890189",
+  "seller": {
+    "name": "Atelier Exemple SARL",
+    "siren": "123456782",
+    "vat_id": "FR11123456782",
+    "address": "12 rue de la République",
+    "postcode": "69002",
+    "city": "Lyon",
+    "email": "factures@atelier-exemple.fr"
+  },
+  "buyer": {
+    "name": "Client Démo SAS",
+    "siren": "987654324",
+    "vat_id": "FR14987654324",
+    "address": "5 avenue des Champs",
+    "postcode": "75008",
+    "city": "Paris",
+    "email": "compta@client-demo.fr"
+  },
+  "lines": [
+    {
+      "description": "Projet complet",
+      "quantity": 1,
+      "unit_price": 2000,
+      "vat_rate": 20
+    }
+  ],
+  "profile": "fr",
+  "prepaid_amount": "600.00",
+  "note": "Acompte de 600,00 EUR TTC déjà réglé (facture d'acompte A-2026-0007)"
+}

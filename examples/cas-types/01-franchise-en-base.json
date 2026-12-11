@@ -1,0 +1,35 @@
+{
+  "number": "F-2026-0101",
+  "issue_date": "2026-12-01",
+  "due_date": "2026-12-31",
+  "currency": "EUR",
+  "payment_iban": "FR7630006000011234567890189",
+  "seller": {
+    "name": "Atelier Exemple SARL",
+    "siren": "123456782",
+    "address": "12 rue de la République",
+    "postcode": "69002",
+    "city": "Lyon",
+    "email": "factures@atelier-exemple.fr"
+  },
+  "buyer": {
+    "name": "Client Démo SAS",
+    "siren": "987654324",
+    "vat_id": "FR14987654324",
+    "address": "5 avenue des Champs",
+    "postcode": "75008",
+    "city": "Paris",
+    "email": "compta@client-demo.fr"
+  },
+  "lines": [
+    {
+      "description": "Conseil (une journée)",
+      "quantity": 1,
+      "unit_price": 600,
+      "vat_rate": 0,
+      "vat_category": "E"
+    }
+  ],
+  "profile": "fr",
+  "vat_exemption_reason": "TVA non applicable, art. 293 B du CGI"
+}

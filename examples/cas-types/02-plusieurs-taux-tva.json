@@ -1,0 +1,148 @@
+{
+  "number": "F-2026-0102",
+  "issue_date": "2026-12-01",
+  "due_date": "2026-12-31",
+  "currency": "EUR",
+  "payment_iban": "FR7630006000011234567890189",
+  "seller": {
+    "name": "Atelier Exemple SARL",
+    "siren": "123456782",
+    "vat_id": "FR11123456782",
+    "address": "12 rue de la République",
+    "postcode": "69002",
+    "city": "Lyon",
+    "email": "factures@atelier-exemple.fr"
+  },
+  "buyer": {
+    "name": "Client Démo SAS",
+    "siren": "987654324",
+    "vat_id": "FR14987654324",
+    "address": "5 avenue des Champs",
+    "postcode": "75008",
+    "city": "Paris",
+    "email": "compta@client-demo.fr"
+  },
+  "lines": [
+    {
+      "description": "Article 1",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 20
+    },
+    {
+      "description": "Article 2",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 10
+    },
+    {
+      "description": "Article 3",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 5.5
+    },
+    {
+      "description": "Article 4",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 2.1
+    },
+    {
+      "description": "Article 5",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 20
+    },
+    {
+      "description": "Article 6",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 10
+    },
+    {
+      "description": "Article 7",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 5.5
+    },
+    {
+      "description": "Article 8",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 2.1
+    },
+    {
+      "description": "Article 9",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 20
+    },
+    {
+      "description": "Article 10",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 10
+    },
+    {
+      "description": "Article 11",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 5.5
+    },
+    {
+      "description": "Article 12",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 2.1
+    },
+    {
+      "description": "Article 13",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 20
+    },
+    {
+      "description": "Article 14",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 10
+    },
+    {
+      "description": "Article 15",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 5.5
+    },
+    {
+      "description": "Article 16",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 2.1
+    },
+    {
+      "description": "Article 17",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 20
+    },
+    {
+      "description": "Article 18",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 10
+    },
+    {
+      "description": "Article 19",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 5.5
+    },
+    {
+      "description": "Article 20",
+      "quantity": 3,
+      "unit_price": "1.33",
+      "vat_rate": 2.1
+    }
+  ],
+  "profile": "fr"
+}

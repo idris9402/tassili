@@ -99,6 +99,9 @@ def render_pdf(inv: Invoice) -> bytes:
         label = f"TVA {rate.normalize():f} %" if cat in ("S", "Z") else f"TVA ({cat})"
         totals.append([label, _amount(g["tax"], cur)])
     totals.append(["Total TTC", _amount(inv.total_gross, cur)])
+    if inv.prepaid_amount:
+        totals.append(["Déjà réglé", _amount(inv.prepaid_amount, cur)])
+        totals.append(["Net à payer", _amount(inv.amount_due, cur)])
     tt = Table(totals, colWidths=[40 * mm, 40 * mm], hAlign="RIGHT")
     tt.setStyle(TableStyle([
         ("FONT", (0, 0), (-1, -1), "Tassili", 9),
