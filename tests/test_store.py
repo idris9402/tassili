@@ -129,3 +129,29 @@ def test_inbound_reception_is_idempotent(tmp_path):
     assert second["duplicate"] is True
     assert second["id"] == first["id"]
     assert any(item["action"] == "receive_duplicate" for item in store.list_audit_log(org["id"]))
+
+
+def test_api_inbound_reception_rejects_bad_xml_and_deduplicates(tmp_path):
+    import base64
+    from fastapi.testclient import TestClient
+    import importlib
+    api = importlib.import_module("tassili.api")
+    api.store = Store(str(tmp_path / "api-inbound.db"))
+    org = api.store.create_organization("Inbound API", "FR", "owner@example.test", "correct horse battery")
+    token = api.store.create_session(org["owner_user_id"])
+    client = TestClient(api.app)
+    headers = {"Authorization": "Bearer " + token, "X-Organization-ID": org["id"]}
+    bad = base64.b64encode(b"<Invoice>").decode("ascii")
+    response = client.post("/v1/inbound/documents", json={
+        "filename": "bad.xml", "mime_type": "application/xml", "content_base64": bad
+    }, headers=headers)
+    assert response.status_code == 422
+    payload = base64.b64encode(b"<Invoice/>").decode("ascii")
+    body = {"filename": "in.xml", "mime_type": "application/xml", "content_base64": payload, "message_id": "m-1"}
+    first = client.post("/v1/inbound/documents", json=body, headers=headers)
+    second = client.post("/v1/inbound/documents", json={**body, "message_id": "m-2"}, headers=headers)
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["duplicate"] is False
+    assert second.json()["duplicate"] is True
+    assert second.json()["id"] == first.json()["id"]
