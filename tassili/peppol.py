@@ -830,7 +830,7 @@ def encrypt_as4_attachment(
     X509_VALUE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3"
     BST_ENCODING = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary"
 
-    key = AESGCM.generate_key(bit_length=256)
+    key = AESGCM.generate_key(bit_length=128)
     nonce = __import__("os").urandom(12)
     ciphertext = AESGCM(key).encrypt(nonce, attachment, None)
     encrypted_key = x509.load_pem_x509_certificate(raw_cert).public_key().encrypt(
@@ -859,7 +859,7 @@ def encrypt_as4_attachment(
     encrypted_data = etree.SubElement(security, "{%s}EncryptedData" % XENC)
     encrypted_data.set("{%s}Id" % WSU, encrypted_data_id)
     encrypted_data.set("Type", "http://www.w3.org/2001/04/xmlenc#Content")
-    method = etree.SubElement(encrypted_data, "{%s}EncryptionMethod" % XENC, Algorithm=XENC11 + "#aes256-gcm")
+    method = etree.SubElement(encrypted_data, "{%s}EncryptionMethod" % XENC, Algorithm=XENC11 + "#aes128-gcm")
     cipher_ref = etree.SubElement(encrypted_data, "{%s}CipherReference" % XENC, URI=content_id)
 
     encrypted_key_node = etree.SubElement(security, "{%s}EncryptedKey" % XENC)
@@ -980,11 +980,16 @@ class NativeAs4Transport:
                 route, payload_content_id="cid:tassili-payload", message_id=message_id,
                 initiator_ap_id=sender_ap_id, responder_ap_id=receiver_ap_id
             )
-            encrypted = encrypt_as4_attachment(soap, sbdh, endpoint.certificate)
+            # Peppol/eDelivery requires message signing before encryption.
+            # The signature covers the original SBDH payload; encryption then
+            # protects that payload without invalidating the signature.
             signed = sign_as4_soap_with_attachment(
-                encrypted.soap_envelope, encrypted.attachment, signing_cert, signing_key
+                soap, sbdh, signing_cert, signing_key
             )
-            mime = build_native_as4_mime(signed, encrypted.attachment)
+            encrypted = encrypt_as4_attachment(
+                signed, sbdh, endpoint.certificate
+            )
+            mime = build_native_as4_mime(encrypted.soap_envelope, encrypted.attachment)
             if not endpoint.address.lower().startswith("https://"):
                 raise ValueError("Peppol AS4 endpoint must use HTTPS")
             host = endpoint.address.split("://", 1)[1].split("/", 1)[0]
