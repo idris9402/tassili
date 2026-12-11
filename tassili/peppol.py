@@ -198,6 +198,8 @@ def build_as4_soap_envelope(
     message_id: str | None = None,
     initiator_ap_id: str | None = None,
     responder_ap_id: str | None = None,
+    service_type: str | None = None,
+    action: str | None = None,
 ) -> bytes:
     """Build the unsigned/unencrypted ebMS3 SOAP header for a Peppol AS4 message.
 
@@ -234,9 +236,11 @@ def build_as4_soap_envelope(
     ET.SubElement(to_role, f"{{{EBMS_NAMESPACE}}}Role").text = "http://docs.oasis-open.org/ebxml-msg/ebms/v3.0/ns/core/200704/responder"
     collaboration = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}CollaborationInfo")
     ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}AgreementRef").text = PEPPOL_AGREEMENT
-    service = ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Service", type="cenbii-procid-ubl")
+    resolved_service_type = service_type or "cenbii-procid-ubl"
+    resolved_action = action or ("busdox-docid-qns::" + route.document_type_id)
+    service = ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Service", type=resolved_service_type)
     service.text = route.process_id
-    ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Action").text = "busdox-docid-qns::" + route.document_type_id
+    ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}Action").text = resolved_action
     ET.SubElement(collaboration, f"{{{EBMS_NAMESPACE}}}ConversationId").text = mid
     part = ET.SubElement(user, f"{{{EBMS_NAMESPACE}}}PayloadInfo")
     payload = ET.SubElement(part, f"{{{EBMS_NAMESPACE}}}PartInfo", href=payload_content_id)
@@ -369,6 +373,8 @@ class PeppolEndpoint:
     certificate: str
     process_id: str
     document_type_id: str
+    process_id_type: str = "cenbii-procid-ubl"
+    document_id_scheme: str = "busdox-docid-qns"
     require_business_level_signature: bool = False
     service_activation_date: str | None = None
     service_expiration_date: str | None = None
@@ -409,6 +415,8 @@ def parse_smp_service_metadata(
                     certificate=certificate,
                     process_id=process_id,
                     document_type_id=document_type_id,
+                    process_id_type=pid.attrib.get("schemeID", pid.attrib.get("scheme", "cenbii-procid-ubl")).strip() or "cenbii-procid-ubl",
+                    document_id_scheme="busdox-docid-qns",
                 ))
     if not endpoints:
         raise PeppolSmpLookupError("No matching SMP endpoint found")
@@ -1001,7 +1009,7 @@ def build_native_as4_mime(
     )
     soap_part = (
         f"--{boundary}{crlf}"
-        f'Content-Type: application/soap+xml; charset=UTF-8{crlf}'
+        f'Content-Type: application/soap+xml; charset=UTF-8; action="{action}"{crlf}'
         f'Content-Transfer-Encoding: binary{crlf}'
         f'Content-ID: <tassili-soap>{crlf}'
         f'{crlf}'
@@ -1060,7 +1068,9 @@ class NativeAs4Transport:
             sbdh = build_sbdh(document, route, country_c1=self.country_c1)
             soap = build_as4_soap_envelope(
                 route, payload_content_id="cid:tassili-payload", message_id=message_id,
-                initiator_ap_id=sender_ap_id, responder_ap_id=receiver_ap_id
+                initiator_ap_id=sender_ap_id, responder_ap_id=receiver_ap_id,
+                service_type=endpoint.process_id_type,
+                action=f"{endpoint.document_id_scheme}::{endpoint.document_type_id}",
             )
             # Peppol/eDelivery requires message signing before encryption.
             # The signature covers the original SBDH payload; encryption then
@@ -1071,7 +1081,10 @@ class NativeAs4Transport:
             encrypted = encrypt_as4_attachment(
                 signed, sbdh, endpoint.certificate
             )
-            mime = build_native_as4_mime(encrypted.soap_envelope, encrypted.attachment)
+            mime = build_native_as4_mime(
+                encrypted.soap_envelope, encrypted.attachment,
+                action=f"{endpoint.document_id_scheme}::{endpoint.document_type_id}",
+            )
             if not endpoint.address.lower().startswith("https://"):
                 raise ValueError("Peppol AS4 endpoint must use HTTPS")
             host = endpoint.address.split("://", 1)[1].split("/", 1)[0]
