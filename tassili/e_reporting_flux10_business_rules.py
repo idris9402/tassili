@@ -183,7 +183,7 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
         if not item.invoice_id:
             errors.append("BR-F10-051: Invoice payment requires an invoice identifier.")
         _validate_payment_subtotals(
-            errors, f"Payment for invoice {item.invoice_id}", item.payment.subtotals
+            errors, f"Payment for invoice {item.invoice_id}", item.payment
         )
 
     for payment in report.transaction_payments:
@@ -194,7 +194,7 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
                 "BR-F10-052: Transaction payment date is outside the payment reporting period."
             )
         _validate_payment_subtotals(
-            errors, f"Transaction payment on {payment.date}", payment.subtotals
+            errors, f"Transaction payment on {payment.date}", payment
         )
 
     # F10.3 B2C transaction data are daily aggregated in the transmission model.
@@ -210,8 +210,31 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
     return errors
 
 
-def _validate_payment_subtotals(errors, owner: str, subtotals) -> None:
-    _validate_rate_totals(errors, owner, subtotals, payment=True)
+def _validate_payment_eligibility(errors, owner: str, payment) -> None:
+    # DGFiP payment e-reporting applies when VAT becomes chargeable on
+    # collection. It is not required for VAT-on-debits or reverse-charge
+    # operations. The model fields are optional so callers are not forced to
+    # assert facts they do not know.
+    if payment.vat_due_on_payment is False:
+        errors.append(
+            f"BR-F10-065: {owner} is not eligible for payment e-reporting "
+            "because VAT is not due on collection."
+        )
+    if payment.reverse_charge is True:
+        errors.append(
+            f"BR-F10-066: {owner} is not eligible for payment e-reporting "
+            "because the operation is reverse-charge."
+        )
+    if payment.is_service is False:
+        errors.append(
+            f"BR-F10-067: {owner} is not eligible for payment e-reporting "
+            "because the operation is marked as a non-service."
+        )
+
+
+def _validate_payment_subtotals(errors, owner: str, payment) -> None:
+    _validate_payment_eligibility(errors, owner, payment)
+    _validate_rate_totals(errors, owner, payment.subtotals, payment=True)
 
 
 def is_valid_flux10_business_rules(report: Flux10Report) -> bool:
