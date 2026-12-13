@@ -191,6 +191,105 @@ def test_flux10_business_rules_reject_mismatched_tax_totals():
     assert not is_valid_flux10_business_rules(report)
 
 
+def test_flux10_business_rules_allow_transaction_blocks_together():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-4",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        transaction_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        invoices=[
+            Flux10Invoice(
+                id="INV-BR-4",
+                issue_date=date(2026, 11, 3),
+                type_code="380",
+                currency="EUR",
+                seller_id="123456782",
+                seller_country="FR",
+                buyer_id="EU-1",
+                buyer_country="DE",
+                tax_exclusive_amount=Decimal("100"),
+                tax_amount=Decimal("20"),
+                tax_subtotals=[Flux10RateTotal(Decimal("20"), Decimal("100"), Decimal("20"))],
+            )
+        ],
+        transactions=[
+            Flux10TransactionTotals(
+                date=date(2026, 11, 4),
+                currency="EUR",
+                category_code="TLB1",
+                tax_exclusive_amount=Decimal("50"),
+                tax_total=Decimal("10"),
+                tax_subtotals=[Flux10RateTotal(Decimal("20"), Decimal("50"), Decimal("10"))],
+            )
+        ],
+    )
+    assert validate_flux10_business_rules(report) == []
+
+
+def test_flux10_business_rules_allow_payment_blocks_together():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-5",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        payment_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        invoice_payments=[
+            Flux10InvoicePayment(
+                "INV-1",
+                date(2026, 11, 3),
+                Flux10Payment(date(2026, 11, 10)),
+            )
+        ],
+        transaction_payments=[Flux10Payment(date(2026, 11, 11))],
+    )
+    assert validate_flux10_business_rules(report) == []
+
+
+def test_flux10_business_rules_accept_rectificative_report_type():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-6",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="RE",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        )
+    )
+    assert validate_flux10_business_rules(report) == []
+
+
+def test_flux10_business_rules_reject_duplicate_daily_transactions():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-7",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        transaction_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        transactions=[
+            Flux10TransactionTotals(
+                date=date(2026, 11, 4), currency="EUR", category_code="TLB1",
+                tax_exclusive_amount=Decimal("50"), tax_total=Decimal("10"),
+            ),
+            Flux10TransactionTotals(
+                date=date(2026, 11, 4), currency="EUR", category_code="TLB2",
+                tax_exclusive_amount=Decimal("20"), tax_total=Decimal("4"),
+            ),
+        ],
+    )
+    errors = validate_flux10_business_rules(report)
+    assert any(error.startswith("BR-F10-044") for error in errors)
+
+
 def test_flux10_business_rules_reject_mixed_transaction_and_payment_blocks():
     report = Flux10Report(
         document=Flux10Document(
