@@ -8,6 +8,8 @@ from tassili.e_reporting_flux10 import (
     Flux10Invoice,
     Flux10Party,
     Flux10Period,
+    Flux10Payment,
+    Flux10InvoicePayment,
     Flux10RateTotal,
     Flux10Report,
     Flux10TransactionTotals,
@@ -122,3 +124,92 @@ def test_flux10_invoice_serialization_passes_bundled_xsd():
     )
     errors = validate_flux10_xml(to_flux10_xml(report))
     assert errors == []
+
+from tassili.e_reporting_flux10_business_rules import (
+    is_valid_flux10_business_rules,
+    validate_flux10_business_rules,
+)
+
+
+def test_flux10_business_rules_accept_consistent_transaction_report():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-1",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        transaction_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        invoices=[
+            Flux10Invoice(
+                id="INV-BR-1",
+                issue_date=date(2026, 11, 3),
+                type_code="380",
+                currency="EUR",
+                seller_id="123456782",
+                seller_id_scheme="0002",
+                seller_country="FR",
+                buyer_id="EU-1",
+                buyer_country="DE",
+                tax_exclusive_amount=Decimal("100"),
+                tax_amount=Decimal("20"),
+                tax_subtotals=[Flux10RateTotal(Decimal("20"), Decimal("100"), Decimal("20"))],
+                business_process_id="S1",
+                business_process_type_id="S",
+            )
+        ],
+    )
+    assert validate_flux10_business_rules(report) == []
+    assert is_valid_flux10_business_rules(report)
+
+
+def test_flux10_business_rules_reject_mismatched_tax_totals():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-2",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        transaction_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        transactions=[
+            Flux10TransactionTotals(
+                date=date(2026, 11, 30),
+                currency="EUR",
+                category_code="TLB1",
+                tax_exclusive_amount=Decimal("100"),
+                tax_total=Decimal("20"),
+                tax_subtotals=[Flux10RateTotal(Decimal("20"), Decimal("90"), Decimal("18"))],
+            )
+        ],
+    )
+    errors = validate_flux10_business_rules(report)
+    assert any(error.startswith("BR-F10-041") for error in errors)
+    assert any(error.startswith("BR-F10-042") for error in errors)
+    assert not is_valid_flux10_business_rules(report)
+
+
+def test_flux10_business_rules_reject_mixed_transaction_and_payment_blocks():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-3",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        transaction_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        transactions=[
+            Flux10TransactionTotals(
+                date=date(2026, 11, 30), currency="EUR", category_code="TLB1",
+                tax_exclusive_amount=Decimal("100"), tax_total=Decimal("20"),
+            )
+        ],
+        payment_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        transaction_payments=[Flux10Payment(date(2026, 11, 30))],
+        invoice_payments=[Flux10InvoicePayment("INV-1", date(2026, 11, 3), Flux10Payment(date(2026, 11, 30)))],
+    )
+    errors = validate_flux10_business_rules(report)
+    assert any(error.startswith("BR-F10-020") for error in errors)
