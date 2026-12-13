@@ -12,6 +12,7 @@ from tassili.e_reporting_flux10 import (
     Flux10TransactionTotals,
     is_flux10_xml,
     to_flux10_xml,
+    validate_flux10_xml,
 )
 
 
@@ -69,10 +70,11 @@ def test_flux10_invoice_and_payment_blocks():
                 currency="EUR",
                 seller_id="123456782",
                 seller_id_scheme="0002",
+                seller_country="FR",
                 tax_exclusive_amount=Decimal("100"),
                 tax_amount=Decimal("20"),
                 tax_subtotals=[
-                    Flux10RateTotal(Decimal("20"), Decimal("100"), Decimal("20"))
+                    Flux10RateTotal(Decimal("20"), Decimal("100"), Decimal("20"), category_code="S")
                 ],
                 business_process_id="S1",
                 business_process_type_id="",
@@ -84,3 +86,39 @@ def test_flux10_invoice_and_payment_blocks():
     assert b"<Invoice>" in xml
     assert b"<ID>INV-1</ID>" in xml
     assert b"<PaymentsReport>" in xml
+
+
+def test_flux10_invoice_serialization_passes_bundled_xsd():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-XSD-1",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        transaction_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        invoices=[
+            Flux10Invoice(
+                id="INV-XSD-1",
+                issue_date=date(2026, 11, 3),
+                type_code="380",
+                currency="EUR",
+                seller_id="123456782",
+                seller_id_scheme="0002",
+                seller_country="FR",
+                tax_exclusive_amount=Decimal("100"),
+                tax_amount=Decimal("20"),
+                tax_subtotals=[
+                    Flux10RateTotal(
+                        Decimal("20"), Decimal("100"), Decimal("20"),
+                        category_code="S",
+                    )
+                ],
+                business_process_id="S1",
+                business_process_type_id="S",
+            )
+        ],
+    )
+    errors = validate_flux10_xml(to_flux10_xml(report))
+    assert errors == []
