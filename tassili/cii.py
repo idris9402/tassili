@@ -100,7 +100,9 @@ def to_cii(inv: Invoice) -> bytes:
     _el(st, "ram:InvoiceCurrencyCode", inv.currency)
     if inv.payment_iban:
         pm = _el(st, "ram:SpecifiedTradeSettlementPaymentMeans")
-        _el(pm, "ram:TypeCode", "58")  # SEPA credit transfer
+        _el(pm, "ram:TypeCode", inv.payment_means_code or "58")
+        if inv.payment_id:
+            _el(st, "ram:PaymentReference", inv.payment_id)
         _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
     for (cat, rate), g in inv.vat_breakdown().items():
         t = _el(st, "ram:ApplicableTradeTax")
