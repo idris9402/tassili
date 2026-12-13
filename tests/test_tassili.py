@@ -193,3 +193,19 @@ def test_cii_preserves_payment_means_and_reference():
     st = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement", NS)
     assert st.find("ram:SpecifiedTradeSettlementPaymentMeans/ram:TypeCode", NS).text == "30"
     assert st.find("ram:PaymentReference", NS).text == "REM-42"
+
+
+def test_cii_maps_order_reference_and_electronic_endpoints():
+    inv = Invoice.from_dict(load())
+    inv.order_reference = "PO-2026-77"
+    inv.seller.endpoint_id = "seller-endpoint"
+    inv.seller.endpoint_scheme = "0002"
+    inv.buyer.endpoint_id = "buyer-endpoint"
+    inv.buyer.endpoint_scheme = "0007"
+    root = ET.fromstring(to_cii(inv))
+    agr = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement", NS)
+    assert agr.find("ram:BuyerOrderReferencedDocument/ram:IssuerAssignedID", NS).text == "PO-2026-77"
+    seller_uri = agr.find("ram:SellerTradeParty/ram:URIUniversalCommunication/ram:URIID", NS)
+    buyer_uri = agr.find("ram:BuyerTradeParty/ram:URIUniversalCommunication/ram:URIID", NS)
+    assert seller_uri.text == "seller-endpoint" and seller_uri.attrib["schemeID"] == "0002"
+    assert buyer_uri.text == "buyer-endpoint" and buyer_uri.attrib["schemeID"] == "0007"

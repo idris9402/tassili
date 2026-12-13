@@ -47,7 +47,13 @@ def _party(parent, tag, p: Party):
     if p.city:
         _el(addr, "ram:CityName", p.city)
     _el(addr, "ram:CountryID", p.country)
-    if p.email:
+    if p.endpoint_id:
+        uc = _el(tp, "ram:URIUniversalCommunication")
+        if p.endpoint_scheme:
+            _el(uc, "ram:URIID", p.endpoint_id, schemeID=p.endpoint_scheme)
+        else:
+            _el(uc, "ram:URIID", p.endpoint_id)
+    elif p.email:
         uc = _el(tp, "ram:URIUniversalCommunication")
         _el(uc, "ram:URIID", p.email, schemeID="EM")
     if p.vat_id:
@@ -91,6 +97,9 @@ def to_cii(inv: Invoice) -> bytes:
     agr = _el(tx, "ram:ApplicableHeaderTradeAgreement")
     if inv.buyer_reference:
         _el(agr, "ram:BuyerReference", inv.buyer_reference)
+    if inv.order_reference:
+        ref = _el(agr, "ram:BuyerOrderReferencedDocument")
+        _el(ref, "ram:IssuerAssignedID", inv.order_reference)
     _party(agr, "ram:SellerTradeParty", inv.seller)
     _party(agr, "ram:BuyerTradeParty", inv.buyer)
 
