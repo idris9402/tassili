@@ -12,7 +12,6 @@ from tassili.e_reporting_flux10 import (
     Flux10TransactionTotals,
     is_flux10_xml,
     to_flux10_xml,
-    validate_flux10_xml,
 )
 
 
