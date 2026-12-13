@@ -49,7 +49,10 @@ def _party(parent, tag, p: Party):
     _el(addr, "ram:CountryID", p.country)
     if p.endpoint_id:
         uc = _el(tp, "ram:URIUniversalCommunication")
-        _el(uc, "ram:URIID", p.endpoint_id, schemeID=p.endpoint_scheme or "")
+        if p.endpoint_scheme:
+            _el(uc, "ram:URIID", p.endpoint_id, schemeID=p.endpoint_scheme)
+        else:
+            _el(uc, "ram:URIID", p.endpoint_id)
     elif p.email:
         uc = _el(tp, "ram:URIUniversalCommunication")
         _el(uc, "ram:URIID", p.email, schemeID="EM")
