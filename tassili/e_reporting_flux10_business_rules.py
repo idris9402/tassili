@@ -18,6 +18,31 @@ def _sum(values):
     return total
 
 
+def _validate_rate_totals(errors, owner: str, subtotals, *, payment: bool = False):
+    seen_rates = set()
+    for item in subtotals:
+        rate = Decimal(str(item.rate))
+        if rate < 0 or rate > 100:
+            code = "BR-F10-061" if payment else "BR-F10-035"
+            errors.append(f"{code}: {owner} contains an invalid VAT rate.")
+        if rate in seen_rates:
+            code = "BR-F10-062" if payment else "BR-F10-036"
+            errors.append(
+                f"{code}: {owner} contains duplicate VAT rate {rate}."
+            )
+        seen_rates.add(rate)
+
+        amount = Decimal(str(item.amount if payment else item.taxable_amount))
+        tax = None if payment else Decimal(str(item.tax_total))
+        if amount < 0:
+            code = "BR-F10-063" if payment else "BR-F10-037"
+            errors.append(f"{code}: {owner} contains a negative amount.")
+        if tax is not None and tax < 0:
+            errors.append(f"BR-F10-038: {owner} contains a negative VAT amount.")
+        if payment and not item.currency:
+            errors.append(f"BR-F10-064: {owner} payment currency is required.")
+
+
 def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
     """Return business-rule findings for a Flux 10 report.
 
@@ -50,6 +75,15 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
     has_transactions = bool(report.invoices or report.transactions)
     has_payments = bool(report.invoice_payments or report.transaction_payments)
 
+    if has_transactions and report.transaction_period is None:
+        errors.append(
+            "BR-F10-012: Transaction blocks require a transaction reporting period."
+        )
+    if has_payments and report.payment_period is None:
+        errors.append(
+            "BR-F10-013: Payment blocks require a payment reporting period."
+        )
+
     # F10.1+F10.3 and F10.2+F10.4 are valid groupings. Transaction and
     # payment groups must remain separate within one transmission.
     if has_payments and has_transactions:
@@ -71,6 +105,11 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
                 f"BR-F10-031: Invoice {invoice.id} issue date is outside "
                 "the transaction reporting period."
             )
+
+        if invoice.tax_exclusive_amount < 0:
+            errors.append(f"BR-F10-037: Invoice {invoice.id} has a negative taxable amount.")
+        if invoice.tax_amount < 0:
+            errors.append(f"BR-F10-038: Invoice {invoice.id} has a negative VAT amount.")
 
         if invoice.tax_exclusive_amount != _sum(
             item.taxable_amount for item in invoice.tax_subtotals
@@ -94,11 +133,7 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
                     "but both seller and buyer countries are FR."
                 )
 
-        for item in invoice.tax_subtotals:
-            if item.rate < 0 or item.rate > 100:
-                errors.append(
-                    f"BR-F10-035: Invoice {invoice.id} contains an invalid VAT rate."
-                )
+        _validate_rate_totals(errors, f"Invoice {invoice.id}", invoice.tax_subtotals)
 
     for transaction in report.transactions:
         if report.transaction_period and not (
@@ -106,6 +141,18 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
         ):
             errors.append(
                 "BR-F10-040: Transaction date is outside the transaction reporting period."
+            )
+        if transaction.tax_exclusive_amount < 0:
+            errors.append(
+                f"BR-F10-045: Transaction on {transaction.date} has a negative taxable amount."
+            )
+        if transaction.tax_total < 0:
+            errors.append(
+                f"BR-F10-046: Transaction on {transaction.date} has a negative VAT amount."
+            )
+        if transaction.transaction_count is not None and transaction.transaction_count < 0:
+            errors.append(
+                f"BR-F10-047: Transaction on {transaction.date} has a negative transaction count."
             )
         if transaction.tax_exclusive_amount != _sum(
             item.taxable_amount for item in transaction.tax_subtotals
@@ -121,12 +168,9 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
                 f"BR-F10-042: Transaction on {transaction.date} tax subtotals "
                 "do not match TaxTotal."
             )
-        for item in transaction.tax_subtotals:
-            if item.rate < 0 or item.rate > 100:
-                errors.append(
-                    f"BR-F10-043: Transaction on {transaction.date} contains "
-                    "an invalid VAT rate."
-                )
+        _validate_rate_totals(
+            errors, f"Transaction on {transaction.date}", transaction.tax_subtotals
+        )
 
     for item in report.invoice_payments:
         if report.payment_period and not (
@@ -138,6 +182,9 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
             )
         if not item.invoice_id:
             errors.append("BR-F10-051: Invoice payment requires an invoice identifier.")
+        _validate_payment_subtotals(
+            errors, f"Payment for invoice {item.invoice_id}", item.payment.subtotals
+        )
 
     for payment in report.transaction_payments:
         if report.payment_period and not (
@@ -146,6 +193,9 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
             errors.append(
                 "BR-F10-052: Transaction payment date is outside the payment reporting period."
             )
+        _validate_payment_subtotals(
+            errors, f"Transaction payment on {payment.date}", payment.subtotals
+        )
 
     # F10.3 B2C transaction data are daily aggregated in the transmission model.
     seen_transaction_dates = set()
@@ -158,6 +208,10 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
         seen_transaction_dates.add(transaction.date)
 
     return errors
+
+
+def _validate_payment_subtotals(errors, owner: str, subtotals) -> None:
+    _validate_rate_totals(errors, owner, subtotals, payment=True)
 
 
 def is_valid_flux10_business_rules(report: Flux10Report) -> bool:
