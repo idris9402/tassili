@@ -31,6 +31,10 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
         errors.append("BR-F10-001: ReportDocument.Id is required.")
     if not document.type_code:
         errors.append("BR-F10-002: ReportDocument.TypeCode is required.")
+    elif document.type_code not in {"IN", "RE"}:
+        errors.append(
+            f"BR-F10-005: Unsupported ReportDocument.TypeCode: {document.type_code}."
+        )
     if not document.sender.id or not document.sender.scheme_id:
         errors.append("BR-F10-003: Sender Id and schemeId are required.")
     if not document.issuer.id or not document.issuer.scheme_id:
@@ -46,22 +50,12 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
     has_transactions = bool(report.invoices or report.transactions)
     has_payments = bool(report.invoice_payments or report.transaction_payments)
 
-    # Current official guidance permits F10.1+F10.3, F10.2+F10.4, or F10.1
-    # as combinations. Keep this check at the block-combination level.
-    if has_payments and (report.invoices or report.transactions):
+    # F10.1+F10.3 and F10.2+F10.4 are valid groupings. Transaction and
+    # payment groups must remain separate within one transmission.
+    if has_payments and has_transactions:
         errors.append(
             "BR-F10-020: Transaction blocks (10.1/10.3) and payment blocks "
             "(10.2/10.4) must not be combined in the same transmission."
-        )
-    if report.invoice_payments and not report.transaction_payments:
-        errors.append(
-            "BR-F10-021: Invoice-payment data (10.2) must be paired with "
-            "transaction-payment data (10.4)."
-        )
-    if report.transaction_payments and not report.invoice_payments:
-        errors.append(
-            "BR-F10-022: Transaction-payment data (10.4) must be paired with "
-            "invoice-payment data (10.2)."
         )
 
     invoice_ids = set()
@@ -92,7 +86,9 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
             )
 
         if invoice.seller_country and invoice.buyer_country:
-            if invoice.seller_country.upper() == invoice.buyer_country.upper() == "FR":
+            seller_country = invoice.seller_country.upper()
+            buyer_country = invoice.buyer_country.upper()
+            if seller_country == buyer_country == "FR":
                 errors.append(
                     f"BR-F10-034: Invoice {invoice.id} is marked as international "
                     "but both seller and buyer countries are FR."
@@ -150,6 +146,16 @@ def validate_flux10_business_rules(report: Flux10Report) -> List[str]:
             errors.append(
                 "BR-F10-052: Transaction payment date is outside the payment reporting period."
             )
+
+    # F10.3 B2C transaction data are daily aggregated in the transmission model.
+    seen_transaction_dates = set()
+    for transaction in report.transactions:
+        if transaction.date in seen_transaction_dates:
+            errors.append(
+                f"BR-F10-044: Multiple F10.3 transaction totals found for {transaction.date}; "
+                "B2C transactions must be daily aggregated."
+            )
+        seen_transaction_dates.add(transaction.date)
 
     return errors
 
