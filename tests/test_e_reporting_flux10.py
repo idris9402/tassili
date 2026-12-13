@@ -9,6 +9,7 @@ from tassili.e_reporting_flux10 import (
     Flux10Party,
     Flux10Period,
     Flux10Payment,
+    Flux10PaymentSubtotal,
     Flux10InvoicePayment,
     Flux10RateTotal,
     Flux10Report,
@@ -175,7 +176,9 @@ def test_flux10_business_rules_reject_invalid_payment_subtotals():
     assert any(error.startswith("BR-F10-061") for error in errors)
     assert any(error.startswith("BR-F10-063") for error in errors)
     assert any(error.startswith("BR-F10-064") for error in errors)
-\n\nfrom tassili.e_reporting_flux10_business_rules import (
+
+
+from tassili.e_reporting_flux10_business_rules import (
     is_valid_flux10_business_rules,
     validate_flux10_business_rules,
 )
