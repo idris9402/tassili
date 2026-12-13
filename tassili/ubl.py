@@ -127,6 +127,8 @@ def to_ubl(invoice):
     if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id:
         payment = _a(root, "PaymentMeans")
         _e(payment, "PaymentMeansCode", invoice.payment_means_code or "58")
+        if invoice.due_date:
+            _e(payment, "PaymentDueDate", invoice.due_date.isoformat())
         if invoice.payment_id:
             _e(payment, "PaymentID", invoice.payment_id)
         if invoice.payment_iban:
