@@ -8,6 +8,8 @@ from tassili.e_reporting_flux10 import (
     Flux10Invoice,
     Flux10Party,
     Flux10Period,
+    Flux10Payment,
+    Flux10InvoicePayment,
     Flux10RateTotal,
     Flux10Report,
     Flux10TransactionTotals,
