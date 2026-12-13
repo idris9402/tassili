@@ -182,3 +182,14 @@ def test_negative_prepaid_amount_is_an_error():
     inv = _load("03-facture-finale-apres-acompte")
     inv.prepaid_amount = _D("-1")
     assert not validate(inv)["ok"]
+
+
+def test_cii_preserves_payment_means_and_reference():
+    inv = Invoice.from_dict(load())
+    inv.payment_iban = "FR761234567890"
+    inv.payment_means_code = "30"
+    inv.payment_id = "REM-42"
+    root = ET.fromstring(to_cii(inv))
+    st = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement", NS)
+    assert st.find("ram:SpecifiedTradeSettlementPaymentMeans/ram:TypeCode", NS).text == "30"
+    assert st.find("ram:PaymentReference", NS).text == "REM-42"
