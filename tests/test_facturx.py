@@ -66,3 +66,22 @@ def test_facturx_inspection_requires_embedded_file_association():
     inspection = inspect_facturx(out.getvalue())
     assert inspection.embedded_xml is False
     assert inspection.attachment_relationship is None
+
+
+def test_facturx_inspection_rejects_unrelated_data_attachment():
+    from tassili.facturx import inspect_facturx
+    from tassili.pdf import render_pdf
+    import io
+    import pikepdf
+
+    pdf = pikepdf.open(io.BytesIO(render_pdf(invoice())))
+    spec = pikepdf.AttachedFileSpec(pdf, to_cii(invoice()), mime_type="text/xml")
+    pdf.attachments["factur-x.xml"] = spec
+    unrelated = pikepdf.AttachedFileSpec(pdf, b"other", mime_type="text/plain")
+    pdf.attachments["other.txt"] = unrelated
+    pdf.Root.AF = pikepdf.Array([unrelated.obj])
+    out = io.BytesIO()
+    pdf.save(out)
+    inspection = inspect_facturx(out.getvalue())
+    assert inspection.embedded_xml is False
+    assert inspection.attachment_relationship is None
