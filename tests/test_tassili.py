@@ -190,6 +190,6 @@ def test_cii_preserves_payment_means_and_reference():
     inv.payment_means_code = "30"
     inv.payment_id = "REM-42"
     root = ET.fromstring(to_cii(inv))
-    st = root.find("rsm:SupplyChainTradeTransaction/rsm:ApplicableHeaderTradeSettlement", NS)
+    st = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement", NS)
     assert st.find("ram:SpecifiedTradeSettlementPaymentMeans/ram:TypeCode", NS).text == "30"
     assert st.find("ram:PaymentReference", NS).text == "REM-42"
