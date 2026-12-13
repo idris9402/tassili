@@ -125,7 +125,57 @@ def test_flux10_invoice_serialization_passes_bundled_xsd():
     errors = validate_flux10_xml(to_flux10_xml(report))
     assert errors == []
 
-from tassili.e_reporting_flux10_business_rules import (
+
+
+def test_flux10_business_rules_require_period_for_transaction_blocks():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-8",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        transactions=[
+            Flux10TransactionTotals(
+                date=date(2026, 11, 4), currency="EUR", category_code="TLB1",
+                tax_exclusive_amount=Decimal("50"), tax_total=Decimal("10"),
+            )
+        ],
+    )
+    errors = validate_flux10_business_rules(report)
+    assert any(error.startswith("BR-F10-012") for error in errors)
+
+
+def test_flux10_business_rules_reject_invalid_payment_subtotals():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-9",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        payment_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        transaction_payments=[
+            Flux10Payment(
+                date=date(2026, 11, 10),
+                subtotals=[
+                    # Duplicate rate and invalid rate are deliberately separate checks.
+                    # The negative amount also violates the payment amount invariant.
+                    Flux10PaymentSubtotal(Decimal("20"), "EUR", Decimal("10")),
+                    Flux10PaymentSubtotal(Decimal("20"), "EUR", Decimal("-1")),
+                    Flux10PaymentSubtotal(Decimal("101"), "", Decimal("2")),
+                ],
+            )
+        ],
+    )
+    errors = validate_flux10_business_rules(report)
+    assert any(error.startswith("BR-F10-062") for error in errors)
+    assert any(error.startswith("BR-F10-061") for error in errors)
+    assert any(error.startswith("BR-F10-063") for error in errors)
+    assert any(error.startswith("BR-F10-064") for error in errors)
+\n\nfrom tassili.e_reporting_flux10_business_rules import (
     is_valid_flux10_business_rules,
     validate_flux10_business_rules,
 )
