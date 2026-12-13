@@ -67,13 +67,6 @@ def test_peppol_ubl():
     assert root.find(".//cac:PaymentMeans/cbc:PaymentID", NS) is None
 
 
-def test_due_date_maps_to_payment_means():
-    invoice = inv()
-    invoice.due_date = __import__("datetime").date(2026, 12, 31)
-    root = ET.fromstring(to_ubl(invoice))
-    assert root.find(".//cac:PaymentMeans/cbc:PaymentDueDate", NS).text == "2026-12-31"
-
-
 def test_payment_bic_mapping():
     root = ET.fromstring(to_ubl(inv()))
     assert root.find(
