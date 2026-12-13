@@ -195,6 +195,16 @@ def test_cii_preserves_payment_means_and_reference():
     assert st.find("ram:PaymentReference", NS).text == "REM-42"
 
 
+def test_cii_maps_payment_bic():
+    inv = Invoice.from_dict(load())
+    inv.payment_iban = "FR761234567890"
+    inv.payment_bic = "AGRIFRPPXXX"
+    root = ET.fromstring(to_cii(inv))
+    st = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement", NS)
+    bic = st.find("ram:SpecifiedTradeSettlementPaymentMeans/ram:PayeeSpecifiedCreditorFinancialInstitution/ram:BICID", NS)
+    assert bic is not None and bic.text == "AGRIFRPPXXX"
+
+
 def test_cii_maps_order_reference_and_electronic_endpoints():
     inv = Invoice.from_dict(load())
     inv.order_reference = "PO-2026-77"

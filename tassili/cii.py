@@ -113,6 +113,9 @@ def to_cii(inv: Invoice) -> bytes:
         if inv.payment_id:
             _el(st, "ram:PaymentReference", inv.payment_id)
         _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
+        if inv.payment_bic:
+            fi = _el(pm, "ram:PayeeSpecifiedCreditorFinancialInstitution")
+            _el(fi, "ram:BICID", inv.payment_bic)
     for (cat, rate), g in inv.vat_breakdown().items():
         t = _el(st, "ram:ApplicableTradeTax")
         _el(t, "ram:CalculatedAmount", g["tax"])
