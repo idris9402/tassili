@@ -124,6 +124,11 @@ class Flux10PaymentSubtotal:
 class Flux10Payment:
     date: date
     subtotals: List[Flux10PaymentSubtotal] = field(default_factory=list)
+    # Eligibility inputs used by business-rule validation. These are semantic
+    # validation hints and are intentionally not serialized into Flux 10 XML.
+    vat_due_on_payment: Optional[bool] = None
+    reverse_charge: Optional[bool] = None
+    is_service: Optional[bool] = None
 
 
 @dataclass
