@@ -70,6 +70,9 @@ class Flux10RateTotal:
     rate: Decimal
     taxable_amount: Decimal
     tax_total: Decimal
+    category_code: str = ""
+    exemption_reason: str = ""
+    exemption_reason_code: str = ""
 
 
 @dataclass
@@ -94,10 +97,12 @@ class Flux10Invoice:
     seller_id_scheme: str = ""
     seller_vat_id: str = ""
     seller_vat_scheme: str = ""
+    seller_country: str = ""
     buyer_id: str = ""
     buyer_id_scheme: str = ""
     buyer_vat_id: str = ""
     buyer_vat_scheme: str = ""
+    buyer_country: str = ""
     due_date: Optional[date] = None
     tax_due_date_type_code: str = ""
     business_process_id: str = ""
@@ -163,6 +168,18 @@ def _tax_subtotals(parent, subtotals: List[Flux10RateTotal]) -> None:
         _text(node, "TaxTotal", _decimal(item.tax_total), required=True)
 
 
+def _invoice_tax_subtotals(parent, subtotals: List[Flux10RateTotal]) -> None:
+    for item in subtotals:
+        node = SubElement(parent, "TaxSubTotal")
+        _text(node, "TaxableAmount", _decimal(item.taxable_amount), required=True)
+        _text(node, "TaxAmount", _decimal(item.tax_total), required=True)
+        category = SubElement(node, "TaxCategory")
+        _text(category, "Code", item.category_code)
+        _text(category, "Percent", _decimal(item.rate), required=True)
+        _text(category, "TaxExemptionReason", item.exemption_reason)
+        _text(category, "TaxExemptionReasonCode", item.exemption_reason_code)
+
+
 def _invoice(parent, invoice: Flux10Invoice) -> None:
     node = SubElement(parent, "Invoice")
     _text(node, "ID", invoice.id, required=True)
@@ -181,21 +198,27 @@ def _invoice(parent, invoice: Flux10Invoice) -> None:
     if invoice.seller_vat_id:
         _text(seller, "TaxRegistrationId", invoice.seller_vat_id,
               qualifyingId=invoice.seller_vat_scheme)
+    if invoice.seller_country:
+        address = SubElement(seller, "PostalAddress")
+        _text(address, "CountryId", invoice.seller_country, required=True)
 
-    if invoice.buyer_id or invoice.buyer_vat_id:
+    if invoice.buyer_id or invoice.buyer_vat_id or invoice.buyer_country:
         buyer = SubElement(node, "Buyer")
         _text(buyer, "CompanyId", invoice.buyer_id,
               schemeId=invoice.buyer_id_scheme)
         if invoice.buyer_vat_id:
             _text(buyer, "TaxRegistrationId", invoice.buyer_vat_id,
                   qualifyingId=invoice.buyer_vat_scheme)
+        if invoice.buyer_country:
+            address = SubElement(buyer, "PostalAddress")
+            _text(address, "CountryId", invoice.buyer_country, required=True)
 
     monetary = SubElement(node, "MonetaryTotal")
     _text(monetary, "TaxExclusiveAmount", _decimal(invoice.tax_exclusive_amount),
           required=True)
     _text(monetary, "TaxAmount", _decimal(invoice.tax_amount),
           required=True, CurrencyCode=invoice.tax_currency or invoice.currency)
-    _tax_subtotals(node, invoice.tax_subtotals)
+    _invoice_tax_subtotals(node, invoice.tax_subtotals)
 
 
 def _transactions(parent, report: Flux10Report) -> None:

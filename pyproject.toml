@@ -28,4 +28,4 @@ tassili = "tassili.cli:main"
 packages = ["tassili"]
 
 [tool.setuptools.package-data]
-tassili = ["fonts/*"]
+tassili = ["fonts/*", "schemas/france_flux10/*.xsd"]
