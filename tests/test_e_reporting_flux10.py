@@ -1,3 +1,4 @@
+from tassili.e_reporting_flux10_validation import validate_flux10_xml
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from xml.etree import ElementTree as ET
