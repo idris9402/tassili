@@ -365,3 +365,45 @@ def test_flux10_business_rules_reject_mixed_transaction_and_payment_blocks():
     )
     errors = validate_flux10_business_rules(report)
     assert any(error.startswith("BR-F10-020") for error in errors)
+
+
+def test_flux10_business_rules_reject_ineligible_payment_operations():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-10",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        payment_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        transaction_payments=[
+            Flux10Payment(
+                date=date(2026, 11, 10),
+                vat_due_on_payment=False,
+                reverse_charge=True,
+                is_service=False,
+            )
+        ],
+    )
+    errors = validate_flux10_business_rules(report)
+    assert any(error.startswith("BR-F10-065") for error in errors)
+    assert any(error.startswith("BR-F10-066") for error in errors)
+    assert any(error.startswith("BR-F10-067") for error in errors)
+
+
+def test_flux10_business_rules_allow_payment_when_eligibility_is_unknown():
+    report = Flux10Report(
+        document=Flux10Document(
+            id="TR-BR-11",
+            issue_datetime=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
+            type_code="IN",
+            sender=Flux10Party("0042", "0238", "PA", "WK"),
+            issuer=Flux10Party("123456782", "0002", "Seller", "SE"),
+        ),
+        payment_period=Flux10Period(date(2026, 11, 1), date(2026, 11, 30)),
+        transaction_payments=[
+            Flux10Payment(date=date(2026, 11, 10))
+        ],
+    )
+    assert validate_flux10_business_rules(report) == []
