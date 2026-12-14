@@ -446,3 +446,20 @@ def test_unit_code_is_normalized_to_uppercase():
     invoice.lines[0].unit = "c62"
     root = ET.fromstring(to_ubl(invoice))
     assert root.find(".//cac:InvoiceLine/cbc:InvoicedQuantity", NS).attrib["unitCode"] == "C62"
+
+
+def test_invalid_unit_code_is_rejected_in_cii():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.lines[0].unit = "BAD"
+    with pytest.raises(ValueError, match="invalid unit code"):
+        to_cii(invoice)
+
+
+def test_cii_unit_code_is_normalized_to_uppercase():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.lines[0].unit = "c62"
+    root = ET.fromstring(to_cii(invoice))
+    ram = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
+    assert root.find(".//ram:SpecifiedLineTradeDelivery/ram:BilledQuantity", ram).attrib["unitCode"] == "C62"
