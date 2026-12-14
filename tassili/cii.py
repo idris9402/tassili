@@ -103,8 +103,10 @@ def to_cii(inv: Invoice) -> bytes:
         st = _el(item, "ram:SpecifiedLineTradeSettlement")
         tax = _el(st, "ram:ApplicableTradeTax")
         _el(tax, "ram:TypeCode", "VAT")
-        _el(tax, "ram:CategoryCode", validate_vat_category(ln.vat_category))
-        _el(tax, "ram:RateApplicablePercent", _rate(ln.vat_rate))
+        line_category = validate_vat_category(ln.vat_category)
+        _el(tax, "ram:CategoryCode", line_category)
+        if line_category != "O":
+            _el(tax, "ram:RateApplicablePercent", _rate(ln.vat_rate))
         _el(_el(st, "ram:SpecifiedTradeSettlementLineMonetarySummation"), "ram:LineTotalAmount", ln.net)
 
     agr = _el(tx, "ram:ApplicableHeaderTradeAgreement")
