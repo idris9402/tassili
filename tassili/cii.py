@@ -38,7 +38,8 @@ def _party(parent, tag, p: Party):
     _el(tp, "ram:Name", p.name)
     if p.siren:
         lo = _el(tp, "ram:SpecifiedLegalOrganization")
-        _el(lo, "ram:ID", p.siren, schemeID="0002")
+        legal_scheme = "0184" if p.country == "DK" else "0002"
+        _el(lo, "ram:ID", p.siren, schemeID=legal_scheme)
     addr = _el(tp, "ram:PostalTradeAddress")
     if p.postcode:
         _el(addr, "ram:PostcodeCode", p.postcode)
@@ -75,6 +76,14 @@ def _rate(r) -> str:
 
 def to_cii(inv: Invoice) -> bytes:
     peppol = inv.profile == "peppol"
+    if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK":
+        if not inv.seller.siren:
+            raise ValueError("Danish supplier requires a CVR legal identifier")
+        if not inv.buyer.siren:
+            raise ValueError("Danish customer requires a legal identifier")
+        from .model import validate_peppol_scheme_identifier
+        validate_peppol_scheme_identifier(inv.seller.siren, "0184")
+        validate_peppol_scheme_identifier(inv.buyer.siren, "0184")
     if peppol:
         validate_swedish_domestic_vat_rates(inv)
         if not inv.buyer_reference and not inv.order_reference:
