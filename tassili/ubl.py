@@ -284,8 +284,9 @@ def to_ubl(invoice):
             raise ValueError(
                 "UBL payment means requires payment_iban or payment_proprietary_id"
             )
-        if peppol and invoice.seller.country == "DK" and payment_code in {"31", "42"} and not has_account_id:
-            raise ValueError("Danish payment means 31 or 42 requires a bank/registration account")
+        if peppol and invoice.seller.country == "DK" and payment_code in {"31", "42"}:
+            if not has_account_id or not payment_bic:
+                raise ValueError("Danish payment means 31 or 42 requires PayeeFinancialAccount/ID and FinancialInstitutionBranch/ID")
         if peppol and invoice.seller.country == "DK" and payment_code == "50":
             if not payment_id or not (payment_id.startswith(("01#", "04#", "15#"))):
                 raise ValueError("Danish payment means 50 requires PaymentID starting with 01#, 04# or 15#")
