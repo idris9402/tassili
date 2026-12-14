@@ -807,3 +807,13 @@ def test_whitespace_only_payment_terms_are_rejected():
     invoice.payment_terms = "   "
     with pytest.raises(ValueError, match="payment_terms"):
         to_ubl(invoice)
+
+
+def test_payment_mandate_follows_payee_financial_account_in_ubl_sequence():
+    invoice = inv()
+    invoice.payment_means_code = "59"
+    invoice.mandate_reference = "MANDATE-123"
+    root = ET.fromstring(to_ubl(invoice))
+    payment = root.find("cac:PaymentMeans", NS)
+    tags = [child.tag.split("}")[-1] for child in payment]
+    assert tags.index("PayeeFinancialAccount") < tags.index("PaymentMandate")
