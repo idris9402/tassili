@@ -239,6 +239,7 @@ class AllowanceCharge:
     vat_rate: Decimal = Decimal("20")
     vat_category: str = "S"
     reason: Optional[str] = None
+    reason_code: Optional[str] = None
 
     def __post_init__(self):
         self.amount = money(self.amount)
@@ -268,6 +269,10 @@ class AllowanceCharge:
         if self.reason is None or not str(self.reason).strip():
             raise ValueError("allowance/charge reason is required")
         self.reason = str(self.reason).strip()
+        if self.reason_code is not None:
+            self.reason_code = str(self.reason_code).strip().upper()
+            if not self.reason_code:
+                raise ValueError("allowance/charge reason_code must not be empty")
 
     @property
     def signed_amount(self):
