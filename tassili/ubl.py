@@ -215,6 +215,8 @@ def to_ubl(invoice):
         delivery = _a(root, "Delivery")
         location = _a(delivery, "DeliveryLocation")
         address = _a(location, "Address")
+        if invoice.actual_delivery_date:
+            _e(delivery, "ActualDeliveryDate", invoice.actual_delivery_date.isoformat())
         delivery_address = str(invoice.delivery_address or "").strip()
         delivery_city = str(invoice.delivery_city or "").strip()
         delivery_postcode = str(invoice.delivery_postcode or "").strip()
@@ -283,6 +285,23 @@ def to_ubl(invoice):
         payment_terms = _a(root, "PaymentTerms")
         _e(payment_terms, "Note", payment_terms_text)
 
+    if peppol:
+        categories = {validate_vat_category(ln.vat_category) for ln in invoice.lines}
+        categories.update(validate_vat_category(ac.vat_category) for ac in invoice.allowances + invoice.charges)
+        if "E" in categories and not (invoice.seller.vat_id or invoice.seller.siren):
+            raise ValueError("VAT category E requires a seller VAT or tax registration identifier")
+        if "G" in categories and not invoice.seller.vat_id:
+            raise ValueError("VAT category G requires a seller VAT identifier")
+        if "K" in categories and (not invoice.seller.vat_id or not invoice.buyer.vat_id):
+            raise ValueError("VAT category K requires seller and buyer VAT identifiers")
+        if "AE" in categories and (not (invoice.seller.vat_id or invoice.seller.siren) or
+                                   not (invoice.buyer.vat_id or invoice.buyer.siren)):
+            raise ValueError("VAT category AE requires seller and buyer VAT or legal registration identifiers")
+        if "K" in categories:
+            if not invoice.actual_delivery_date and not invoice.delivery_country:
+                raise ValueError("VAT category K requires an actual delivery date or delivery period")
+            if not invoice.delivery_country:
+                raise ValueError("VAT category K requires a delivery country")
     currency = validate_currency_code(invoice.currency)
     for ac in invoice.allowances:
         _allowance_charge(root, ac, currency, include_tax_category=True)
