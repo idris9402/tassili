@@ -488,6 +488,21 @@ def test_invalid_gln_is_rejected_for_scheme_0088_in_cii():
         to_cii(invoice)
 
 
+def test_exempt_vat_requires_reason_in_ubl():
+    invoice = inv()
+    invoice.lines[0].vat_category = "E"
+    with pytest.raises(ValueError, match="requires an exemption reason"):
+        to_ubl(invoice)
+
+
+def test_reverse_charge_requires_exact_reason_in_ubl():
+    invoice = inv()
+    invoice.lines[0].vat_category = "AE"
+    invoice.vat_exemption_reason = "Exempt"
+    with pytest.raises(ValueError, match="Reverse charge"):
+        to_ubl(invoice)
+
+
 def test_invalid_eas_scheme_is_rejected_in_ubl():
     invoice = inv()
     invoice.seller.endpoint_scheme = "9999"
