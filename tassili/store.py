@@ -327,6 +327,13 @@ class Store:
         document_id, now = str(uuid.uuid4()), _now()
         digest = __import__("hashlib").sha256(content).hexdigest()
         with self._connect() as db:
+            if invoice_id:
+                invoice = db.execute(
+                    "SELECT id FROM invoices WHERE id = ? AND organization_id = ?",
+                    (invoice_id, organization_id),
+                ).fetchone()
+                if invoice is None:
+                    raise ValueError("invoice not found in organization")
             db.execute(
                 """INSERT INTO documents
                    (id, organization_id, invoice_id, filename, mime_type, document_type, sha256, size_bytes, content, created_at)
