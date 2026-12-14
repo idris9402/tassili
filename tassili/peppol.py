@@ -416,6 +416,30 @@ def parse_smp_service_metadata(
                 "",
             )
             transport_profile = endpoint.attrib.get("transportProfile", "").strip()
+            require_signature = next(
+                (
+                    (node.text or "").strip().lower() == "true"
+                    for node in endpoint.iter()
+                    if node.tag.endswith("RequireBusinessLevelSignature")
+                ),
+                False,
+            )
+            activation_date = next(
+                (
+                    (node.text or "").strip()
+                    for node in endpoint.iter()
+                    if node.tag.endswith("ServiceActivationDate") and (node.text or "").strip()
+                ),
+                None,
+            )
+            expiration_date = next(
+                (
+                    (node.text or "").strip()
+                    for node in endpoint.iter()
+                    if node.tag.endswith("ServiceExpirationDate") and (node.text or "").strip()
+                ),
+                None,
+            )
             if address and transport_profile:
                 endpoints.append(PeppolEndpoint(
                     address=address,
@@ -425,6 +449,9 @@ def parse_smp_service_metadata(
                     document_type_id=document_type_id,
                     process_id_type=pid.attrib.get("schemeID", pid.attrib.get("scheme", "cenbii-procid-ubl")).strip() or "cenbii-procid-ubl",
                     document_id_scheme="busdox-docid-qns",
+                    require_business_level_signature=require_signature,
+                    service_activation_date=activation_date,
+                    service_expiration_date=expiration_date,
                 ))
     if not endpoints:
         raise PeppolSmpLookupError("No matching SMP endpoint found")
