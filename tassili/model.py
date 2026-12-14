@@ -295,6 +295,8 @@ class Invoice:
                 vat_rate=Decimal(str(l.get("vat_rate", 20))),
                 unit=l.get("unit", "C62"),
                 vat_category=validate_vat_category(l.get("vat_category", "S")),
+                allowances=[AllowanceCharge(**ac) for ac in l.get("allowances", [])],
+                charges=[AllowanceCharge(**ac) for ac in l.get("charges", [])],
             )
 
         return cls(
@@ -328,6 +330,8 @@ class Invoice:
             delivery_postcode=d.get("delivery_postcode"),
             delivery_city=d.get("delivery_city"),
             delivery_country=d.get("delivery_country"),
+            allowances=[AllowanceCharge(**ac) for ac in d.get("allowances", [])],
+            charges=[AllowanceCharge(**ac) for ac in d.get("charges", [])],
         )
 
     @classmethod
