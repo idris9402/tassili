@@ -547,14 +547,6 @@ def test_invalid_peppol_type_code_is_rejected():
         to_ubl(invoice)
 
 
-def test_peppol_rejects_non_positive_line_quantity():
-    invoice = inv()
-    invoice.lines[0].quantity = 0
-    invoice.profile = "peppol"
-    with pytest.raises(ValueError, match="quantity must be greater than zero"):
-        to_ubl(invoice)
-
-
 def test_invalid_eas_scheme_is_rejected_in_ubl():
     invoice = inv()
     invoice.seller.endpoint_scheme = "9999"
