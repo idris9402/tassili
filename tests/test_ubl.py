@@ -548,6 +548,16 @@ def test_peppol_tax_currency_must_differ_from_document_currency():
         to_ubl(invoice)
 
 
+def test_peppol_tax_currency_vat_amount_must_have_same_sign():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.tax_currency = "USD"
+    invoice.tax_vat_amount = -invoice.total_vat
+    with pytest.raises(ValueError, match="same sign"):
+        to_ubl(invoice)
+
+
 def test_peppol_tax_currency_is_emitted_when_different():
     invoice = inv()
     invoice.profile = "peppol"
