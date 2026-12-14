@@ -67,6 +67,25 @@ def validate_eas_scheme(scheme: str) -> str:
         raise ValueError(f"invalid EAS scheme: {scheme}")
     return value
 
+def validate_eas_endpoint(endpoint_id: str, scheme: str) -> str:
+    """Validate an electronic address value for its EAS scheme.
+
+    Peppol requires GLN values (scheme 0088) to be 13 digits with a valid
+    GS1 modulo-10 check digit.
+    """
+    value = str(endpoint_id).strip()
+    scheme_value = validate_eas_scheme(scheme)
+    if scheme_value == "0088":
+        if not value.isdigit() or len(value) != 13:
+            raise ValueError("invalid GLN for EAS scheme 0088")
+        total = 0
+        for index, digit in enumerate(reversed(value)):
+            n = int(digit)
+            total += n * (3 if index % 2 == 0 else 1)
+        if total % 10 != 0:
+            raise ValueError("invalid GLN for EAS scheme 0088")
+    return value
+
 
 
 # Peppol ISO 4217 currency codelist (OpenPeppol billing release).
