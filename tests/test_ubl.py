@@ -899,3 +899,26 @@ def test_allowance_charge_base_amount_must_be_positive():
 def test_allowance_charge_percentage_must_be_non_negative():
     with pytest.raises(ValueError, match="percentage must not be negative"):
         AllowanceCharge(amount=0, charge_indicator=False, base_amount=100, percentage=-1)
+
+
+def test_vat_breakdown_does_not_double_count_line_allowances():
+    invoice = inv()
+    invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=20, vat_category="S")]
+    assert invoice.lines[0].net == 90
+    breakdown = invoice.vat_breakdown()
+    assert breakdown[("S", 20)]["base"] == 90
+    assert breakdown[("S", 20)]["tax"] == 18
+
+
+def test_vat_category_o_has_zero_tax():
+    invoice = inv()
+    invoice.lines[0].vat_category = "O"
+    invoice.lines[0].vat_rate = 0
+    assert invoice.total_vat == 0
+
+
+def test_line_allowance_vat_category_must_match_line():
+    invoice = inv()
+    invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=0, vat_category="Z")]
+    with pytest.raises(ValueError, match="must match the line"):
+        invoice.lines[0].__post_init__()
