@@ -87,6 +87,21 @@ def to_ubl(invoice):
 
     if peppol:
         validate_peppol_type_code(invoice.type_code)
+        seller_country = validate_country_code(invoice.seller.country)
+        buyer_country = validate_country_code(invoice.buyer.country)
+        if invoice.type_code in {"326", "389"} and not (
+            seller_country == "DE" and buyer_country == "DE"
+        ):
+            raise ValueError(
+                f"Peppol invoice type code {invoice.type_code} requires both parties to be German"
+            )
+        if invoice.type_code == "384" and not (
+            (seller_country == "DE" and buyer_country == "DE")
+            or (seller_country == "SK" and buyer_country == "SK")
+        ):
+            raise ValueError(
+                "Peppol invoice type code 384 requires both parties to be German or Slovak"
+            )
     credit = is_credit_note_type(invoice.type_code)
     rootns = CN if credit else UBL
     root = Element(f"{{{rootns}}}{'CreditNote' if credit else 'Invoice'}")
