@@ -346,3 +346,27 @@ def test_cii_delivery_address_requires_country():
         assert False
     except ValueError as exc:
         assert "delivery_country" in str(exc)
+
+
+def test_invalid_vat_category_is_rejected_in_ubl_and_cii():
+    invoice = inv()
+    invoice.lines[0].vat_category = "X"
+    try:
+        to_ubl(invoice)
+        assert False
+    except ValueError as exc:
+        assert "invalid VAT category code" in str(exc)
+
+    from tassili.cii import to_cii
+    try:
+        to_cii(invoice)
+        assert False
+    except ValueError as exc:
+        assert "invalid VAT category code" in str(exc)
+
+
+def test_vat_category_is_normalized_to_uppercase():
+    invoice = inv()
+    invoice.lines[0].vat_category = "s"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find(".//cac:ClassifiedTaxCategory/cbc:ID", NS).text == "S"
