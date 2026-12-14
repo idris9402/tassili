@@ -2,7 +2,7 @@
 from decimal import Decimal
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
+from .model import validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -47,7 +47,8 @@ def _party(parent, name, party, require_endpoint=False):
         attrs = {}
         if party.endpoint_scheme:
             attrs["schemeID"] = validate_eas_scheme(party.endpoint_scheme)
-        _e(p, "EndpointID", party.endpoint_id, **attrs)
+            party_endpoint_id = validate_eas_endpoint(party.endpoint_id, party.endpoint_scheme)
+        _e(p, "EndpointID", party_endpoint_id if party.endpoint_scheme else party.endpoint_id, **attrs)
 
     party_name = _a(p, "PartyName")
     _e(party_name, "Name", party.name)
