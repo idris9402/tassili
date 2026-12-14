@@ -888,6 +888,14 @@ def test_allowance_charge_requires_reason():
     with pytest.raises(ValueError, match="reason is required"):
         AllowanceCharge(amount=10, charge_indicator=False)
 
+def test_invoice_requires_at_least_one_line():
+    with pytest.raises(ValueError, match="at least one line"):
+        inv(lines=[])
+
+def test_line_rejects_negative_unit_price():
+    with pytest.raises(ValueError, match="unit_price"):
+        Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("-1"))
+
 def test_invoice_rejects_negative_prepaid_amount():
     with pytest.raises(ValueError, match="prepaid_amount"):
         inv(prepaid_amount=-1)
