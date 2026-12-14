@@ -223,6 +223,11 @@ class Line:
     def __post_init__(self):
         if not str(self.description).strip():
             raise ValueError("line description must not be empty")
+        self.unit_price = Decimal(self.unit_price)
+        if self.unit_price < 0:
+            raise ValueError("unit_price must not be negative")
+        if self.gross_price is not None and Decimal(self.gross_price) < 0:
+            raise ValueError("gross_price must not be negative")
         self.allowances = list(self.allowances or [])
         self.charges = list(self.charges or [])
         if any(ac.charge_indicator for ac in self.allowances):
@@ -311,6 +316,8 @@ class Invoice:
             raise ValueError("invoice number must not be empty")
         self.currency = validate_currency_code(self.currency)
         self.type_code = str(self.type_code).strip()
+        if not self.lines:
+            raise ValueError("invoice must contain at least one line")
         self.prepaid_amount = money(self.prepaid_amount)
         if self.prepaid_amount < 0:
             raise ValueError("prepaid_amount must not be negative")
