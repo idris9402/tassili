@@ -333,5 +333,7 @@ def to_ubl(invoice):
 
         price = _a(line_node, "Price")
         _amount(price, "PriceAmount", line.unit_price, currency)
+        if line.price_base_quantity is not None:
+            _e(price, "BaseQuantity", line.price_base_quantity, unitCode=validate_unit_code(line.price_base_unit or line.unit))
 
     return tostring(root, encoding="utf-8", xml_declaration=True)
