@@ -118,3 +118,26 @@ def test_as4_signature_and_encryption_material():
     nonce = encrypted.attachment[:12]
     ciphertext_and_tag = encrypted.attachment[12:]
     assert AESGCM(aes_key).decrypt(nonce, ciphertext_and_tag, None) == sbdh
+
+
+def test_sbdh_credit_note_document_identification():
+    import xml.etree.ElementTree as ET
+    from tassili.peppol import (
+        PEPPOL_BILLING_CREDIT_NOTE_DOCUMENT_TYPE,
+        PeppolRoute,
+        build_sbdh,
+        make_participant,
+    )
+
+    route = PeppolRoute(
+        sender=make_participant("0088", "9876543210982"),
+        receiver=make_participant("0088", "9876543210982"),
+        document_type_id=PEPPOL_BILLING_CREDIT_NOTE_DOCUMENT_TYPE,
+    )
+    xml = ET.fromstring(build_sbdh(b'<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"/>', route, "urn:test:credit-note", "FR"))
+    ns = {"s": "http://www.unece.org/cefact/namespaces/StandardBusinessDocumentHeader"}
+    doc = xml.find("s:StandardBusinessDocumentHeader/s:DocumentIdentification", ns)
+    assert doc is not None
+    assert doc.findtext("s:Standard", namespaces=ns).endswith("CreditNote-2")
+    assert doc.findtext("s:Type", namespaces=ns) == "CreditNote"
+    assert doc.findtext("s:TypeVersion", namespaces=ns) == "2.1"
