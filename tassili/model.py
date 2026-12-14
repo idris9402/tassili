@@ -219,6 +219,7 @@ class Party:
     siren: Optional[str] = None
     siret: Optional[str] = None
     vat_id: Optional[str] = None
+    tax_registration_identifier: Optional[str] = None
     address: str = ""
     postcode: str = ""
     city: str = ""
