@@ -553,6 +553,7 @@ def test_peppol_tax_currency_is_emitted_when_different():
     invoice.profile = "peppol"
     invoice.buyer_reference = "BR-1"
     invoice.tax_currency = "USD"
+    invoice.tax_vat_amount = invoice.total_vat
     root = ET.fromstring(to_ubl(invoice))
     assert root.find("cbc:TaxCurrencyCode", NS).text == "USD"
 
