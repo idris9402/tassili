@@ -56,12 +56,15 @@ def _party(parent, name, party, require_endpoint=False):
     _e(party_name, "Name", party.name)
 
     address = _a(p, "PostalAddress")
-    if party.address:
-        _e(address, "StreetName", party.address)
-    if party.city:
-        _e(address, "CityName", party.city)
-    if party.postcode:
-        _e(address, "PostalZone", party.postcode)
+    party_address = str(party.address).strip()
+    party_city = str(party.city).strip()
+    party_postcode = str(party.postcode).strip()
+    if party_address:
+        _e(address, "StreetName", party_address)
+    if party_city:
+        _e(address, "CityName", party_city)
+    if party_postcode:
+        _e(address, "PostalZone", party_postcode)
     country = _a(address, "Country")
     _e(country, "IdentificationCode", validate_country_code(party.country))
 
@@ -202,16 +205,28 @@ def to_ubl(invoice):
         delivery = _a(root, "Delivery")
         location = _a(delivery, "DeliveryLocation")
         address = _a(location, "Address")
-        if invoice.delivery_address:
-            _e(address, "StreetName", invoice.delivery_address)
-        if invoice.delivery_city:
-            _e(address, "CityName", invoice.delivery_city)
-        if invoice.delivery_postcode:
-            _e(address, "PostalZone", invoice.delivery_postcode)
+        delivery_address = str(invoice.delivery_address or "").strip()
+        delivery_city = str(invoice.delivery_city or "").strip()
+        delivery_postcode = str(invoice.delivery_postcode or "").strip()
+        if delivery_address:
+            _e(address, "StreetName", delivery_address)
+        if delivery_city:
+            _e(address, "CityName", delivery_city)
+        if delivery_postcode:
+            _e(address, "PostalZone", delivery_postcode)
         country = _a(address, "Country")
         _e(country, "IdentificationCode", country_code)
 
-    if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id or invoice.payment_bic or invoice.payment_proprietary_id:
+    payment_iban = str(invoice.payment_iban or "").strip()
+    payment_bic = str(invoice.payment_bic or "").strip()
+    payment_proprietary_id = str(invoice.payment_proprietary_id or "").strip()
+    if invoice.payment_iban is not None and not payment_iban:
+        raise ValueError("payment_iban must not be empty")
+    if invoice.payment_bic is not None and not payment_bic:
+        raise ValueError("payment_bic must not be empty")
+    if invoice.payment_proprietary_id is not None and not payment_proprietary_id:
+        raise ValueError("payment_proprietary_id must not be empty")
+    if payment_iban or invoice.payment_means_code or invoice.payment_id or payment_bic or payment_proprietary_id:
         payment = _a(root, "PaymentMeans")
         payment_code = validate_payment_means_code(invoice.payment_means_code or "58")
         _e(payment, "PaymentMeansCode", payment_code)
@@ -223,7 +238,7 @@ def to_ubl(invoice):
         if invoice.payment_means_code in {"49", "59"} and not invoice.mandate_reference and peppol:
             raise ValueError("mandate_reference is required for direct debit")
 
-        has_account_id = bool(invoice.payment_iban or invoice.payment_proprietary_id)
+        has_account_id = bool(payment_iban or payment_proprietary_id)
         if payment_code in {"30", "58"} and not has_account_id:
             raise ValueError(
                 "UBL payment means requires payment_iban or payment_proprietary_id"
@@ -235,13 +250,13 @@ def to_ubl(invoice):
 
         if has_account_id:
             account = _a(payment, "PayeeFinancialAccount")
-            if invoice.payment_iban:
-                _e(account, "ID", invoice.payment_iban.replace(" ", ""))
+            if payment_iban:
+                _e(account, "ID", payment_iban.replace(" ", ""))
             else:
-                _e(account, "ID", invoice.payment_proprietary_id)
-            if invoice.payment_bic:
+                _e(account, "ID", payment_proprietary_id)
+            if payment_bic:
                 branch = _a(account, "FinancialInstitutionBranch")
-                _e(branch, "ID", invoice.payment_bic)
+                _e(branch, "ID", payment_bic)
 
         # UBL PaymentMeansType places PaymentMandate after PayeeFinancialAccount.
         if invoice.payment_means_code in {"49", "59"} and invoice.mandate_reference:
