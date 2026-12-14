@@ -161,16 +161,24 @@ class AllowanceCharge:
 
     def __post_init__(self):
         self.amount = money(self.amount)
+        if self.amount < 0:
+            raise ValueError("allowance/charge amount must not be negative")
         if not isinstance(self.charge_indicator, bool):
             raise ValueError("charge_indicator must be a boolean")
         if (self.base_amount is None) != (self.percentage is None):
             raise ValueError("base_amount and percentage must be provided together")
         if self.base_amount is not None:
             self.base_amount = money(self.base_amount)
+            if self.base_amount <= 0:
+                raise ValueError("allowance/charge base_amount must be greater than zero")
             self.percentage = Decimal(self.percentage)
+            if self.percentage < 0:
+                raise ValueError("allowance/charge percentage must not be negative")
             if abs(self.amount - self.base_amount * self.percentage / 100) > Decimal("0.02"):
                 raise ValueError("allowance/charge amount must equal base amount * percentage/100")
         self.vat_rate = Decimal(self.vat_rate)
+        if self.vat_rate < 0:
+            raise ValueError("allowance/charge vat_rate must not be negative")
         self.vat_category = validate_vat_category(self.vat_category)
 
     @property
