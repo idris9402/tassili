@@ -235,6 +235,16 @@ class Invoice:
     delivery_postcode: Optional[str] = None           # BT-78: delivery post code
     delivery_city: Optional[str] = None               # BT-77: delivery city
     delivery_country: Optional[str] = None            # BT-80: ISO 3166-1 alpha-2 country code
+    allowances: List[AllowanceCharge] = None
+    charges: List[AllowanceCharge] = None
+
+    def __post_init__(self):
+        self.allowances = list(self.allowances or [])
+        self.charges = list(self.charges or [])
+        if any(ac.charge_indicator for ac in self.allowances):
+            raise ValueError("invoice allowances must have charge_indicator=false")
+        if any(not ac.charge_indicator for ac in self.charges):
+            raise ValueError("invoice charges must have charge_indicator=true")
 
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
@@ -243,6 +253,9 @@ class Invoice:
             key = (category, Decimal(ln.vat_rate))
             g = groups.setdefault(key, {"base": Decimal("0")})
             g["base"] += ln.net
+        for ac in self.allowances + self.charges:
+            key = (validate_vat_category(ac.vat_category), Decimal(ac.vat_rate))
+            groups.setdefault(key, {"base": Decimal("0")})["base"] += ac.signed_amount
         for (cat, rate), g in groups.items():
             g["base"] = money(g["base"])
             g["tax"] = money(g["base"] * rate / 100)
@@ -250,7 +263,7 @@ class Invoice:
 
     @property
     def total_net(self) -> Decimal:
-        return money(sum((ln.net for ln in self.lines), Decimal("0")))
+        return money(sum((ln.net for ln in self.lines), Decimal("0")) + sum((ac.signed_amount for ac in self.allowances + self.charges), Decimal("0")))
 
     @property
     def total_vat(self) -> Decimal:
