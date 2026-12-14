@@ -2,7 +2,7 @@
 from decimal import Decimal
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
+from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -136,6 +136,7 @@ def to_ubl(invoice):
 
     if peppol:
         validate_peppol_type_code(invoice.type_code)
+        validate_swedish_domestic_vat_rates(invoice)
         seller_country = validate_country_code(invoice.seller.country)
         buyer_country = validate_country_code(invoice.buyer.country)
         if invoice.type_code in {"326", "389"} and not (
