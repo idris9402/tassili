@@ -112,6 +112,19 @@ def validate_peppol_scheme_identifier(identifier: str, scheme: str) -> str:
     elif scheme_value == "0217":
         if not value.isdigit() or len(value) != 12:
             raise ValueError("invalid Dutch Chamber of Commerce establishment number for scheme 0217")
+    elif scheme_value == "0192":
+        if not value.isdigit() or len(value) != 9:
+            raise ValueError("invalid Norwegian organization number for scheme 0192")
+        weights = (3, 2, 7, 6, 5, 4, 3, 2)
+        total = sum(int(d) * w for d, w in zip(value[:8], weights))
+        remainder = 11 - (total % 11)
+        check = 0 if remainder == 11 else remainder
+        if check == 10 or check != int(value[8]):
+            raise ValueError("invalid Norwegian organization number for scheme 0192")
+    elif scheme_value == "0184":
+        value = value[2:] if value.upper().startswith("DK") else value
+        if not value.isdigit() or len(value) != 8:
+            raise ValueError("invalid Danish CVR number for scheme 0184")
     elif scheme_value == "0007":
         if not value.isdigit() or len(value) != 10:
             raise ValueError("invalid Swedish organization number for scheme 0007")
@@ -133,7 +146,7 @@ def validate_eas_endpoint(endpoint_id: str, scheme: str) -> str:
     """
     value = str(endpoint_id).strip()
     scheme_value = validate_eas_scheme(scheme)
-    if scheme_value in {"0208", "0217"}:
+    if scheme_value in {"0184", "0192", "0208", "0217"}:
         return validate_peppol_scheme_identifier(value, scheme_value)
     if scheme_value == "0088":
         if not value.isdigit() or len(value) != 13:
