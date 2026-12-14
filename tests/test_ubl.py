@@ -55,6 +55,18 @@ def inv():
     )
 
 
+def test_french_peppol_profiles_are_serialized():
+    for profile, expected in [
+        ("peppol_france_regulated", "urn:peppol:france:billing:regulated"),
+        ("peppol_france_non_regulated", "urn:peppol:france:billing:non-regulated"),
+        ("urn:peppol:france:billing:regulated", "urn:peppol:france:billing:regulated"),
+    ]:
+        invoice = inv()
+        invoice.profile = profile
+        root = ET.fromstring(to_ubl(invoice))
+        assert root.find("cbc:ProfileID", NS).text == expected
+
+
 def test_peppol_ubl():
     root = ET.fromstring(to_ubl(inv()))
     assert root.find("cbc:CustomizationID", NS).text.startswith(
