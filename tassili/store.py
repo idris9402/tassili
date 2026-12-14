@@ -230,21 +230,36 @@ class Store:
             )
             return cur.rowcount == 1
 
-    def authenticate_user(self, email: str, password: str) -> Optional[Dict[str, Any]]:
+    def authenticate_user(
+        self,
+        email: str,
+        password: str,
+        organization_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        query = """SELECT id, organization_id, email, role, password_hash, active
+                   FROM users WHERE email = ?"""
+        params = [email.lower()]
+        if organization_id:
+            query += " AND organization_id = ?"
+            params.append(organization_id)
+        query += " ORDER BY created_at ASC"
         with self._connect() as db:
-            rows = db.execute(
-                """SELECT id, organization_id, email, role, password_hash, active
-                   FROM users WHERE email = ? ORDER BY created_at ASC""",
-                (email.lower(),),
-            ).fetchall()
+            rows = db.execute(query, tuple(params)).fetchall()
+
+        matches = []
         for row in rows:
             password_hash = row["password_hash"]
             if row["active"] and password_hash and verify_password(password, password_hash):
-                return {
-                    "id": row["id"], "organization_id": row["organization_id"],
-                    "email": row["email"], "role": row["role"],
-                }
-        return None
+                matches.append(row)
+        # An email may legitimately exist in several tenants. Never select one
+        # implicitly when the login request did not identify the organization.
+        if len(matches) != 1:
+            return None
+        row = matches[0]
+        return {
+            "id": row["id"], "organization_id": row["organization_id"],
+            "email": row["email"], "role": row["role"],
+        }
 
     def create_session(self, user_id: str) -> str:
         token, token_hash = new_session_token()
