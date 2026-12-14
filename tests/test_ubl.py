@@ -568,6 +568,31 @@ def test_peppol_direct_debit_emits_mandate_reference():
     assert root.find(".//cac:PaymentMandate/cbc:ID", NS).text == "MANDATE-123"
 
 
+def test_peppol_price_base_quantity_is_emitted_and_validated():
+    invoice = inv()
+    invoice.lines[0].price_base_quantity = 10
+    invoice.lines[0].price_base_unit = invoice.lines[0].unit
+    root = ET.fromstring(to_ubl(invoice))
+    base = root.find("./cac:InvoiceLine/cac:Price/cbc:BaseQuantity", NS)
+    assert base.text == "10"
+    assert base.attrib["unitCode"] == invoice.lines[0].unit
+
+
+def test_price_base_quantity_must_be_positive():
+    invoice = inv()
+    with pytest.raises(ValueError, match="greater than zero"):
+        invoice.lines[0].price_base_quantity = 0
+        invoice.lines[0].__post_init__()
+
+
+def test_price_base_unit_must_match_invoiced_unit():
+    invoice = inv()
+    invoice.lines[0].price_base_quantity = 1
+    invoice.lines[0].price_base_unit = "KGM"
+    with pytest.raises(ValueError, match="must match"):
+        invoice.lines[0].__post_init__()
+
+
 def test_peppol_allowance_charge_serialization_and_totals():
     invoice = inv()
     invoice.allowances = [AllowanceCharge(10, False, base_amount=100, percentage=10)]
