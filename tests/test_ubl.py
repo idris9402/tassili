@@ -463,3 +463,25 @@ def test_cii_unit_code_is_normalized_to_uppercase():
     root = ET.fromstring(to_cii(invoice))
     ram = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
     assert root.find(".//ram:SpecifiedLineTradeDelivery/ram:BilledQuantity", ram).attrib["unitCode"] == "C62"
+
+
+def test_invalid_eas_scheme_is_rejected_in_ubl():
+    invoice = inv()
+    invoice.seller.endpoint_scheme = "9999"
+    with pytest.raises(ValueError, match="invalid EAS scheme"):
+        to_ubl(invoice)
+
+
+def test_eas_scheme_is_normalized_to_uppercase_in_ubl():
+    invoice = inv()
+    invoice.seller.endpoint_scheme = "em"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find("cac:AccountingSupplierParty/cac:Party/cbc:EndpointID", NS).attrib["schemeID"] == "EM"
+
+
+def test_invalid_eas_scheme_is_rejected_in_cii():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.seller.endpoint_scheme = "9999"
+    with pytest.raises(ValueError, match="invalid EAS scheme"):
+        to_cii(invoice)
