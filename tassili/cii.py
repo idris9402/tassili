@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money
+from .model import Invoice, Party, money, validate_vat_category
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -90,7 +90,7 @@ def to_cii(inv: Invoice) -> bytes:
         st = _el(item, "ram:SpecifiedLineTradeSettlement")
         tax = _el(st, "ram:ApplicableTradeTax")
         _el(tax, "ram:TypeCode", "VAT")
-        _el(tax, "ram:CategoryCode", ln.vat_category)
+        _el(tax, "ram:CategoryCode", validate_vat_category(ln.vat_category))
         _el(tax, "ram:RateApplicablePercent", _rate(ln.vat_rate))
         _el(_el(st, "ram:SpecifiedTradeSettlementLineMonetarySummation"), "ram:LineTotalAmount", ln.net)
 
@@ -151,7 +151,7 @@ def to_cii(inv: Invoice) -> bytes:
         if cat in EXEMPT_CATEGORIES and inv.exemption_text:
             _el(t, "ram:ExemptionReason", inv.exemption_text)
         _el(t, "ram:BasisAmount", g["base"])
-        _el(t, "ram:CategoryCode", cat)
+        _el(t, "ram:CategoryCode", validate_vat_category(cat))
         _el(t, "ram:RateApplicablePercent", _rate(rate))
     if inv.due_date or inv.payment_terms:
         terms = _el(st, "ram:SpecifiedTradePaymentTerms")

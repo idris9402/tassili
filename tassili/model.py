@@ -7,6 +7,15 @@ import json
 
 TWO = Decimal("0.01")
 
+# Peppol BIS Billing / EN 16931 VAT category subset (UN/CEFACT 5305).
+VALID_VAT_CATEGORIES = {"AE", "E", "S", "Z", "G", "O", "K", "L", "M"}
+
+def validate_vat_category(category: str) -> str:
+    value = str(category).strip().upper()
+    if value not in VALID_VAT_CATEGORIES:
+        raise ValueError(f"invalid VAT category code: {category}")
+    return value
+
 
 def money(x) -> Decimal:
     return Decimal(str(x)).quantize(TWO, rounding=ROUND_HALF_UP)
@@ -75,7 +84,8 @@ class Invoice:
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
         for ln in self.lines:
-            key = (ln.vat_category, Decimal(ln.vat_rate))
+            category = validate_vat_category(ln.vat_category)
+            key = (category, Decimal(ln.vat_rate))
             g = groups.setdefault(key, {"base": Decimal("0")})
             g["base"] += ln.net
         for (cat, rate), g in groups.items():
@@ -116,7 +126,7 @@ class Invoice:
                 unit_price=Decimal(str(l["unit_price"])),
                 vat_rate=Decimal(str(l.get("vat_rate", 20))),
                 unit=l.get("unit", "C62"),
-                vat_category=l.get("vat_category", "S"),
+                vat_category=validate_vat_category(l.get("vat_category", "S")),
             )
 
         return cls(
