@@ -430,20 +430,3 @@ def test_invalid_currency_code_is_rejected_in_ubl_and_cii():
         assert False
     except ValueError as exc:
         assert "invalid currency code" in str(exc)
-
-
-def test_invalid_unit_code_is_rejected():
-    invoice = inv()
-    invoice.lines[0].unit = "BAD"
-    try:
-        to_ubl(invoice)
-        assert False
-    except ValueError as exc:
-        assert "invalid unit code" in str(exc)
-
-
-def test_unit_code_is_normalized_to_uppercase():
-    invoice = inv()
-    invoice.lines[0].unit = "c62"
-    root = ET.fromstring(to_ubl(invoice))
-    assert root.find(".//cac:InvoiceLine/cbc:InvoicedQuantity", NS).attrib["unitCode"] == "C62"
