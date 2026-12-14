@@ -576,6 +576,13 @@ def test_peppol_price_base_quantity_drives_r120_line_amount():
     assert amount.text == "20.00"
 
 
+def test_whitespace_only_invoice_note_is_rejected():
+    invoice = inv()
+    invoice.note = "   "
+    with pytest.raises(ValueError, match="invoice note"):
+        to_ubl(invoice)
+
+
 def test_empty_invoice_number_is_rejected():
     with pytest.raises(ValueError, match="invoice number"):
         Invoice.from_dict({
