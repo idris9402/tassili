@@ -171,6 +171,7 @@ class Invoice:
     lines: List[Line]
     currency: str = "EUR"
     tax_currency: Optional[str] = None
+    tax_vat_amount: Optional[Decimal] = None
     type_code: str = "380"
     due_date: Optional[date] = None
     buyer_reference: Optional[str] = None
