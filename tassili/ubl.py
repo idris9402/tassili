@@ -132,7 +132,7 @@ def to_ubl(invoice):
         if invoice.payment_iban or invoice.payment_bic:
             account = _a(payment, "PayeeFinancialAccount")
             if invoice.payment_iban:
-                _e(account, "ID", invoice.payment_iban)
+                _e(account, "ID", invoice.payment_iban.replace(" ", ""))
             if invoice.payment_bic:
                 branch = _a(account, "FinancialInstitutionBranch")
                 _e(branch, "ID", invoice.payment_bic)
