@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_payment_means_code, validate_unit_code, validate_vat_category
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -50,7 +50,7 @@ def _party(parent, tag, p: Party):
     if p.endpoint_id:
         uc = _el(tp, "ram:URIUniversalCommunication")
         if p.endpoint_scheme:
-            _el(uc, "ram:URIID", p.endpoint_id, schemeID=p.endpoint_scheme)
+            _el(uc, "ram:URIID", p.endpoint_id, schemeID=validate_eas_scheme(p.endpoint_scheme))
         else:
             _el(uc, "ram:URIID", p.endpoint_id)
     elif p.email:
