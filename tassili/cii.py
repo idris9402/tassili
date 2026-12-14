@@ -107,7 +107,18 @@ def to_cii(inv: Invoice) -> bytes:
     for i, ln in enumerate(inv.lines, 1):
         item = _el(tx, "ram:IncludedSupplyChainTradeLineItem")
         _el(_el(item, "ram:AssociatedDocumentLineDocument"), "ram:LineID", i)
-        _el(_el(item, "ram:SpecifiedTradeProduct"), "ram:Name", ln.description)
+        product = _el(item, "ram:SpecifiedTradeProduct")
+        _el(product, "ram:Name", ln.description)
+        if ln.item_classification_code:
+            if not ln.item_classification_scheme:
+                raise ValueError("item_classification_scheme is required when item_classification_code is provided")
+            attrs = {"listID": ln.item_classification_scheme}
+            if ln.item_classification_version:
+                attrs["listVersionID"] = ln.item_classification_version
+            _el(_el(product, "ram:DesignatedProductClassification"), "ram:ClassCode", ln.item_classification_code, **attrs)
+            if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK" and ln.item_classification_scheme == "TST":
+                if ln.item_classification_version not in {"19.05.01", "19.0501", "26.08.01", "26.0801"}:
+                    raise ValueError("DK-R-003 requires UNSPSC version 19.05.01 or 26.08.01")
         agr = _el(item, "ram:SpecifiedLineTradeAgreement")
         _el(_el(agr, "ram:NetPriceProductTradePrice"), "ram:ChargeAmount", ln.unit_price)
         _el(_el(item, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", ln.quantity, unitCode=validate_unit_code(ln.unit))
