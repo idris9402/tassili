@@ -309,6 +309,11 @@ class Invoice:
     def __post_init__(self):
         if not str(self.number).strip():
             raise ValueError("invoice number must not be empty")
+        self.currency = validate_currency_code(self.currency)
+        self.type_code = str(self.type_code).strip()
+        self.prepaid_amount = money(self.prepaid_amount)
+        if self.prepaid_amount < 0:
+            raise ValueError("prepaid_amount must not be negative")
         self.allowances = list(self.allowances or [])
         self.charges = list(self.charges or [])
         if any(ac.charge_indicator for ac in self.allowances):
