@@ -255,3 +255,13 @@ def test_cii_payment_bic_without_account_id_is_rejected():
         assert False
     except ValueError as exc:
         assert "payment_iban or payment_proprietary_id" in str(exc)
+
+def test_ubl_proprietary_payment_account_is_serialized():
+    invoice = inv()
+    invoice.payment_iban = None
+    invoice.payment_means_code = "58"
+    invoice.payment_proprietary_id = "ACC-123"
+    root = ET.fromstring(to_ubl(invoice))
+    account = root.find("cac:PaymentMeans/cac:PayeeFinancialAccount", NS)
+    assert account is not None
+    assert account.find("cbc:ID", NS).text == "ACC-123"
