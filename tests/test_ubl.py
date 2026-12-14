@@ -370,3 +370,20 @@ def test_vat_category_is_normalized_to_uppercase():
     invoice.lines[0].vat_category = "s"
     root = ET.fromstring(to_ubl(invoice))
     assert root.find(".//cac:ClassifiedTaxCategory/cbc:ID", NS).text == "S"
+
+
+def test_invalid_payment_means_code_is_rejected():
+    invoice = inv()
+    invoice.payment_means_code = "999"
+    try:
+        to_ubl(invoice)
+        assert False
+    except ValueError as exc:
+        assert "invalid payment means code" in str(exc)
+
+
+def test_payment_means_code_is_normalized_to_uppercase():
+    invoice = inv()
+    invoice.payment_means_code = "zzz"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find("cac:PaymentMeans/cbc:PaymentMeansCode", NS).text == "ZZZ"
