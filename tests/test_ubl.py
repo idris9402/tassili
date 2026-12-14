@@ -3,6 +3,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from tassili import Invoice, Party, to_ubl
+from tassili.model import AllowanceCharge
 
 NS = {
     "cbc": "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2",
@@ -565,6 +566,27 @@ def test_peppol_direct_debit_emits_mandate_reference():
     invoice.mandate_reference = "MANDATE-123"
     root = ET.fromstring(to_ubl(invoice))
     assert root.find(".//cac:PaymentMandate/cbc:ID", NS).text == "MANDATE-123"
+
+
+def test_peppol_allowance_charge_serialization_and_totals():
+    invoice = inv()
+    invoice.allowances = [AllowanceCharge(10, False, base_amount=100, percentage=10)]
+    invoice.charges = [AllowanceCharge(5, True)]
+    root = ET.fromstring(to_ubl(invoice))
+    ac = root.findall("./cac:AllowanceCharge", NS)
+    assert len(ac) == 2
+    assert root.find("./cac:LegalMonetaryTotal/cbc:AllowanceTotalAmount", NS).text == "10.00"
+    assert root.find("./cac:LegalMonetaryTotal/cbc:ChargeTotalAmount", NS).text == "5.00"
+
+
+def test_allowance_charge_requires_base_and_percentage_together():
+    with pytest.raises(ValueError, match="provided together"):
+        AllowanceCharge(10, False, base_amount=100)
+
+
+def test_allowance_charge_percentage_must_match_amount():
+    with pytest.raises(ValueError, match="must equal"):
+        AllowanceCharge(11, False, base_amount=100, percentage=10)
 
 
 def test_peppol_tax_currency_vat_amount_must_have_same_sign():
