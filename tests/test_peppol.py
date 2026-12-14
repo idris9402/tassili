@@ -143,3 +143,36 @@ def test_as4_soap_requires_access_point_ids():
         build_as4_soap_envelope(route)
     with pytest.raises(ValueError, match="ap_id"):
         build_as4_soap_envelope(route, initiator_ap_id="POP-SENDER")
+
+def test_smp_endpoint_metadata_parses_activation_expiration_and_signature():
+    from tassili.peppol import parse_smp_service_metadata, endpoint_is_active
+    from datetime import datetime, timezone
+    xml = b"""<?xml version="1.0"?>
+    <ServiceMetadata xmlns="http://busdox.org/serviceMetadata/publishing/1.0/">
+      <ServiceInformation>
+        <ProcessList>
+          <Process>
+            <ProcessIdentifier scheme="cenbii-procid-ubl">urn:test:process</ProcessIdentifier>
+            <ServiceEndpointList>
+              <Endpoint transportProfile="peppol-transport-as4-v2_0">
+                <EndpointReference xmlns="http://www.w3.org/2005/08/addressing">
+                  <Address>https://ap.example.test/as4</Address>
+                </EndpointReference>
+                <RequireBusinessLevelSignature>true</RequireBusinessLevelSignature>
+                <ServiceActivationDate>2026-01-01T00:00:00Z</ServiceActivationDate>
+                <ServiceExpirationDate>2027-01-01T00:00:00Z</ServiceExpirationDate>
+                <Certificate>PEM-CERT</Certificate>
+              </Endpoint>
+            </ServiceEndpointList>
+          </Process>
+        </ProcessList>
+      </ServiceInformation>
+    </ServiceMetadata>"""
+    endpoints = parse_smp_service_metadata(xml, process_id="urn:test:process", document_type_id="doc:test")
+    assert len(endpoints) == 1
+    endpoint = endpoints[0]
+    assert endpoint.require_business_level_signature is True
+    assert endpoint.service_activation_date == "2026-01-01T00:00:00Z"
+    assert endpoint.service_expiration_date == "2027-01-01T00:00:00Z"
+    assert endpoint.certificate == "PEM-CERT"
+    assert endpoint_is_active(endpoint, datetime(2026, 12, 14, tzinfo=timezone.utc))
