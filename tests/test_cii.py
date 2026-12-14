@@ -1,0 +1,56 @@
+import pytest
+import xml.etree.ElementTree as ET
+
+from tassili import Invoice, to_cii
+
+
+def peppol_invoice(**overrides):
+    data = {
+        "number": "CII-1",
+        "issue_date": "2026-12-14",
+        "seller": {
+            "name": "Seller",
+            "vat_id": "FR12345678901",
+            "country": "FR",
+            "endpoint_id": "1234567890128",
+            "endpoint_scheme": "0088",
+        },
+        "buyer": {
+            "name": "Buyer",
+            "vat_id": "FR10987654321",
+            "country": "FR",
+            "endpoint_id": "1234567890128",
+            "endpoint_scheme": "0088",
+        },
+        "lines": [
+            {"description": "Service", "quantity": 1, "unit_price": 100, "vat_rate": 20}
+        ],
+        "buyer_reference": "REF-1",
+        "profile": "peppol",
+    }
+    data.update(overrides)
+    return Invoice.from_dict(data)
+
+
+def test_peppol_cii_requires_buyer_and_seller_endpoints():
+    invoice = peppol_invoice()
+    invoice.seller.endpoint_id = None
+    with pytest.raises(ValueError, match="seller endpoint"):
+        to_cii(invoice)
+
+
+def test_peppol_cii_rejects_same_tax_currency():
+    invoice = peppol_invoice(tax_currency="EUR", tax_vat_amount=20)
+    with pytest.raises(ValueError, match="TaxCurrencyCode"):
+        to_cii(invoice)
+
+
+def test_peppol_cii_omits_vat_rate_for_category_o():
+    invoice = peppol_invoice()
+    invoice.lines[0].vat_category = "O"
+    invoice.lines[0].vat_rate = 0
+    invoice.vat_exemption_reason = "Not subject to VAT"
+    root = ET.fromstring(to_cii(invoice))
+    ns = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
+    rates = root.findall(".//ram:ApplicableTradeTax/ram:RateApplicablePercent", ns)
+    assert rates == []
