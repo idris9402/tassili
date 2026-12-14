@@ -292,10 +292,25 @@ class Line:
     vat_category: str = "S"
     allowances: List[AllowanceCharge] = None
     charges: List[AllowanceCharge] = None
+    item_classification_code: Optional[str] = None
+    item_classification_scheme: Optional[str] = None
+    item_classification_version: Optional[str] = None
 
     def __post_init__(self):
         if not str(self.description).strip():
             raise ValueError("line description must not be empty")
+        if self.item_classification_code is not None:
+            self.item_classification_code = str(self.item_classification_code).strip()
+            if not self.item_classification_code:
+                raise ValueError("item_classification_code must not be empty")
+        if self.item_classification_scheme is not None:
+            self.item_classification_scheme = str(self.item_classification_scheme).strip().upper()
+            if not self.item_classification_scheme:
+                raise ValueError("item_classification_scheme must not be empty")
+        if self.item_classification_version is not None:
+            self.item_classification_version = str(self.item_classification_version).strip()
+            if not self.item_classification_version:
+                raise ValueError("item_classification_version must not be empty")
         self.unit_price = Decimal(self.unit_price)
         if self.unit_price < 0:
             raise ValueError("unit_price must not be negative")
