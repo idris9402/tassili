@@ -215,10 +215,11 @@ def to_ubl(invoice):
         if len(country_code) != 2 or not country_code.isalpha():
             raise ValueError("delivery_country must be an ISO 3166-1 alpha-2 code")
         delivery = _a(root, "Delivery")
-        location = _a(delivery, "DeliveryLocation")
-        address = _a(location, "Address")
+        # UBL 2.1 sequence places ActualDeliveryDate before DeliveryLocation.
         if invoice.actual_delivery_date:
             _e(delivery, "ActualDeliveryDate", invoice.actual_delivery_date.isoformat())
+        location = _a(delivery, "DeliveryLocation")
+        address = _a(location, "Address")
         delivery_address = str(invoice.delivery_address or "").strip()
         delivery_city = str(invoice.delivery_city or "").strip()
         delivery_postcode = str(invoice.delivery_postcode or "").strip()
