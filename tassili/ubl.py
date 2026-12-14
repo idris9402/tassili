@@ -218,6 +218,8 @@ def to_ubl(invoice):
     if invoice.tax_currency:
         if invoice.tax_vat_amount is None:
             raise ValueError("tax_vat_amount is required when tax_currency is provided")
+        if (invoice.total_vat < 0) != (invoice.tax_vat_amount < 0):
+            raise ValueError("VAT amounts in invoice and tax currencies must have the same sign")
         accounting_tax_total = _a(root, "TaxTotal")
         _amount(accounting_tax_total, "TaxAmount", invoice.tax_vat_amount, validate_currency_code(invoice.tax_currency))
     for (category, rate), values in invoice.vat_breakdown().items():
