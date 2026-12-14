@@ -265,6 +265,8 @@ class Invoice:
             raise ValueError("invoice allowances must have charge_indicator=false")
         if any(not ac.charge_indicator for ac in self.charges):
             raise ValueError("invoice charges must have charge_indicator=true")
+        if self.tax_currency is None and self.tax_vat_amount is not None:
+            raise ValueError("tax_currency is required when tax_vat_amount is provided")
 
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
