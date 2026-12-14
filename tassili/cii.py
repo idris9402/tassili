@@ -103,7 +103,30 @@ def to_cii(inv: Invoice) -> bytes:
     _party(agr, "ram:SellerTradeParty", inv.seller)
     _party(agr, "ram:BuyerTradeParty", inv.buyer)
 
-    _el(tx, "ram:ApplicableHeaderTradeDelivery")
+    delivery = _el(tx, "ram:ApplicableHeaderTradeDelivery")
+    if any(
+        value is not None
+        for value in (
+            inv.delivery_address,
+            inv.delivery_postcode,
+            inv.delivery_city,
+            inv.delivery_country,
+        )
+    ):
+        if not inv.delivery_country:
+            raise ValueError("delivery address requires delivery_country")
+        country_code = inv.delivery_country.strip().upper()
+        if len(country_code) != 2 or not country_code.isalpha():
+            raise ValueError("delivery_country must be an ISO 3166-1 alpha-2 code")
+        ship_to = _el(delivery, "ram:ShipToTradeParty")
+        addr = _el(ship_to, "ram:PostalTradeAddress")
+        if inv.delivery_postcode:
+            _el(addr, "ram:PostcodeCode", inv.delivery_postcode)
+        if inv.delivery_address:
+            _el(addr, "ram:LineOne", inv.delivery_address)
+        if inv.delivery_city:
+            _el(addr, "ram:CityName", inv.delivery_city)
+        _el(addr, "ram:CountryID", country_code)
 
     st = _el(tx, "ram:ApplicableHeaderTradeSettlement")
     _el(st, "ram:InvoiceCurrencyCode", inv.currency)
