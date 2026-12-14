@@ -90,6 +90,16 @@ def _party(parent, name, party, require_endpoint=False):
         _e(tax, "CompanyID", party_vat_id)
         scheme = _a(tax, "TaxScheme")
         _e(scheme, "ID", "VAT")
+    tax_registration = str(party.tax_registration_identifier or "").strip()
+    if party.tax_registration_identifier is not None and not tax_registration:
+        raise ValueError(f"{name} tax_registration_identifier must not be empty")
+    if tax_registration and require_endpoint and party.country == "SE" and tax_registration.upper() != "GODKÄND FÖR F-SKATT":
+        raise ValueError("Swedish seller tax registration identifier must state 'Godkänd för F-skatt'")
+    if tax_registration:
+        tax = _a(p, "PartyTaxScheme")
+        _e(tax, "CompanyID", tax_registration)
+        scheme = _a(tax, "TaxScheme")
+        _e(scheme, "ID", "FC")
 
     legal = _a(p, "PartyLegalEntity")
     _e(legal, "RegistrationName", party_name_text)
