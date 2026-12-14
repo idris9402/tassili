@@ -79,6 +79,24 @@ def _party(parent, name, party, require_endpoint=False):
     return aggregate
 
 
+def _allowance_charge(parent, ac, currency, include_tax_category):
+    node = _a(parent, "AllowanceCharge")
+    _e(node, "ChargeIndicator", "true" if ac.charge_indicator else "false")
+    _amount(node, "Amount", ac.amount, currency)
+    if ac.percentage is not None:
+        _e(node, "MultiplierFactorNumeric", f"{ac.percentage:.2f}")
+        _amount(node, "BaseAmount", ac.base_amount, currency)
+    if ac.reason:
+        _e(node, "AllowanceChargeReason", ac.reason)
+    if include_tax_category:
+        tax_category = _a(node, "TaxCategory")
+        _e(tax_category, "ID", validate_vat_category(ac.vat_category))
+        _e(tax_category, "Percent", f"{ac.vat_rate:.2f}")
+        tax_scheme = _a(tax_category, "TaxScheme")
+        _e(tax_scheme, "ID", "VAT")
+    return node
+
+
 def to_ubl(invoice):
     """Serialize an Invoice/CreditNote to UBL 2.1."""
     peppol = invoice.profile == "peppol"
@@ -218,8 +236,13 @@ def to_ubl(invoice):
         payment_terms = _a(root, "PaymentTerms")
         _e(payment_terms, "Note", invoice.payment_terms)
 
-    tax_total = _a(root, "TaxTotal")
     currency = validate_currency_code(invoice.currency)
+    for ac in invoice.allowances:
+        _allowance_charge(root, ac, currency, include_tax_category=True)
+    for ac in invoice.charges:
+        _allowance_charge(root, ac, currency, include_tax_category=True)
+
+    tax_total = _a(root, "TaxTotal")
     _amount(tax_total, "TaxAmount", invoice.total_vat, currency)
     if invoice.tax_currency:
         if invoice.tax_vat_amount is None:
@@ -272,7 +295,11 @@ def to_ubl(invoice):
         _e(tax_scheme, "ID", "VAT")
 
     monetary = _a(root, "LegalMonetaryTotal")
-    _amount(monetary, "LineExtensionAmount", invoice.total_net, currency)
+    _amount(monetary, "LineExtensionAmount", sum((ln.net for ln in invoice.lines), Decimal("0")), currency)
+    if invoice.allowances:
+        _amount(monetary, "AllowanceTotalAmount", sum((ac.amount for ac in invoice.allowances), Decimal("0")), currency)
+    if invoice.charges:
+        _amount(monetary, "ChargeTotalAmount", sum((ac.amount for ac in invoice.charges), Decimal("0")), currency)
     _amount(monetary, "TaxExclusiveAmount", invoice.total_net, currency)
     _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, currency)
     if invoice.prepaid_amount:
@@ -289,6 +316,10 @@ def to_ubl(invoice):
             unitCode=validate_unit_code(line.unit),
         )
         _amount(line_node, "LineExtensionAmount", line.net, currency)
+        for ac in line.allowances:
+            _allowance_charge(line_node, ac, currency, include_tax_category=False)
+        for ac in line.charges:
+            _allowance_charge(line_node, ac, currency, include_tax_category=False)
 
         item = _a(line_node, "Item")
         _e(item, "Description", line.description)
