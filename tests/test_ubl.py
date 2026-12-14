@@ -576,6 +576,27 @@ def test_peppol_price_base_quantity_drives_r120_line_amount():
     assert amount.text == "20.00"
 
 
+def test_from_dict_parses_gross_price():
+    invoice = inv()
+    data = {
+        "number": invoice.number,
+        "issue_date": invoice.issue_date.isoformat(),
+        "seller": invoice.seller.__dict__,
+        "buyer": invoice.buyer.__dict__,
+        "lines": [{
+            "description": "Service",
+            "quantity": 2,
+            "unit_price": 100,
+            "gross_price": 120,
+            "vat_rate": 20,
+        }],
+        "buyer_reference": "BR-1",
+        "profile": "peppol",
+    }
+    parsed = Invoice.from_dict(data)
+    assert parsed.lines[0].gross_price == 120
+
+
 def test_peppol_gross_price_emits_price_allowance():
     invoice = inv()
     invoice.lines[0].gross_price = 120
