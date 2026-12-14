@@ -155,3 +155,22 @@ def test_api_inbound_reception_rejects_bad_xml_and_deduplicates(tmp_path):
     assert first.json()["duplicate"] is False
     assert second.json()["duplicate"] is True
     assert second.json()["id"] == first.json()["id"]
+
+
+def test_authentication_is_tenant_scoped_when_email_is_reused(tmp_path):
+    store = Store(str(tmp_path / "multi-tenant-auth.db"))
+    first = store.create_organization("First", "FR", "same@example.test", "same-password")
+    second = store.create_organization("Second", "FR", "same@example.test", "same-password")
+
+    # Without an organization selector, the store must not silently choose a tenant.
+    assert store.authenticate_user("same@example.test", "same-password") is None
+
+    user = store.authenticate_user(
+        "same@example.test", "same-password", organization_id=second["id"]
+    )
+    assert user is not None
+    assert user["organization_id"] == second["id"]
+
+    assert store.authenticate_user(
+        "same@example.test", "same-password", organization_id=first["id"]
+    )["organization_id"] == first["id"]

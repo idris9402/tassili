@@ -157,9 +157,10 @@ def login(payload: Dict[str, Any]) -> Dict[str, Any]:
     password = str(payload.get("password", ""))
     if not email or not password:
         raise HTTPException(status_code=422, detail="email and password are required")
-    user = store.authenticate_user(email, password)
+    organization_id = str(payload.get("organization_id", "")).strip() or None
+    user = store.authenticate_user(email, password, organization_id)
     if user is None:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+        raise HTTPException(status_code=401, detail="Invalid email, password, or organization")
     token = store.create_session(user["id"])
     return {
         "access_token": token,
