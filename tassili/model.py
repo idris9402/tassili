@@ -508,3 +508,15 @@ def validate_swedish_vat_id(vat_id: str) -> str:
     if not value.startswith("SE") or len(value) != 14 or not value[2:].isdigit():
         raise ValueError("invalid Swedish VAT number")
     return value
+
+
+def validate_swedish_domestic_vat_rates(invoice) -> None:
+    """Enforce SE-R-006 for Swedish Peppol domestic transactions."""
+    if str(invoice.seller.country).upper() != "SE" or str(invoice.buyer.country).upper() != "SE":
+        return
+    for line in invoice.lines:
+        if str(line.vat_category).upper() == "S" and Decimal(line.vat_rate) not in {Decimal("6"), Decimal("12"), Decimal("25")}:
+            raise ValueError("Swedish domestic standard VAT rate must be 6, 12, or 25")
+    for adjustment in [*(invoice.allowances or []), *(invoice.charges or [])]:
+        if str(adjustment.vat_category).upper() == "S" and Decimal(adjustment.vat_rate) not in {Decimal("6"), Decimal("12"), Decimal("25")}:
+            raise ValueError("Swedish domestic standard VAT rate must be 6, 12, or 25")
