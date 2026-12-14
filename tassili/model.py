@@ -97,6 +97,24 @@ def validate_eas_scheme(scheme: str) -> str:
         raise ValueError(f"invalid EAS scheme: {scheme}")
     return value
 
+def validate_peppol_scheme_identifier(identifier: str, scheme: str) -> str:
+    """Validate common Peppol identifier formats for schemes with structural rules."""
+    value = str(identifier).strip()
+    scheme_value = validate_eas_scheme(scheme)
+    if scheme_value == "0208":
+        if not value.isdigit() or len(value) != 10 or value[0] not in "01":
+            raise ValueError("invalid Belgian enterprise number for scheme 0208")
+        if int(value[:8]) == 0:
+            raise ValueError("invalid Belgian enterprise number for scheme 0208")
+        check = 97 - (int(value[:8]) % 97)
+        if check != int(value[8:]):
+            raise ValueError("invalid Belgian enterprise number for scheme 0208")
+    elif scheme_value == "0217":
+        if not value.isdigit() or len(value) != 12:
+            raise ValueError("invalid Dutch Chamber of Commerce establishment number for scheme 0217")
+    return value
+
+
 def validate_eas_endpoint(endpoint_id: str, scheme: str) -> str:
     """Validate an electronic address value for its EAS scheme.
 
@@ -105,6 +123,8 @@ def validate_eas_endpoint(endpoint_id: str, scheme: str) -> str:
     """
     value = str(endpoint_id).strip()
     scheme_value = validate_eas_scheme(scheme)
+    if scheme_value in {"0208", "0217"}:
+        return validate_peppol_scheme_identifier(value, scheme_value)
     if scheme_value == "0088":
         if not value.isdigit() or len(value) != 13:
             raise ValueError("invalid GLN for EAS scheme 0088")
