@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -77,6 +77,8 @@ def to_cii(inv: Invoice) -> bytes:
             validate_eas_endpoint(party.endpoint_id, party.endpoint_scheme)
             if party.vat_id:
                 validate_peppol_vat_id(party.vat_id)
+                if party.country == "SE":
+                    validate_swedish_vat_id(party.vat_id)
         if inv.tax_currency and validate_currency_code(inv.tax_currency) == validate_currency_code(inv.currency):
             raise ValueError("TaxCurrencyCode must differ from invoice currency")
     root = ET.Element(_q("rsm:CrossIndustryInvoice"))
