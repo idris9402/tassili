@@ -140,6 +140,17 @@ def validate_peppol_scheme_identifier(identifier: str, scheme: str) -> str:
         value = value[2:] if value.upper().startswith("DK") else value
         if not value.isdigit() or len(value) != 8:
             raise ValueError("invalid Danish CVR number for scheme 0184")
+    elif scheme_value == "0184":
+        if not value.isdigit() or len(value) != 8:
+            raise ValueError("invalid Danish CVR number for scheme 0184")
+    elif scheme_value == "0192":
+        if not value.isdigit() or len(value) != 9:
+            raise ValueError("invalid Norwegian organization number for scheme 0192")
+        weights = (3, 2, 7, 6, 5, 4, 3, 2)
+        total = sum(int(d) * w for d, w in zip(value[:8], weights))
+        remainder = 11 - total % 11
+        if remainder in (10, 11) or remainder != int(value[8]):
+            raise ValueError("invalid Norwegian organization number for scheme 0192")
     elif scheme_value == "0007":
         if not value.isdigit() or len(value) != 10:
             raise ValueError("invalid Swedish organization number for scheme 0007")
