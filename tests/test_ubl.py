@@ -877,3 +877,10 @@ def test_whitespace_only_mandate_reference_is_rejected():
     invoice.mandate_reference = "   "
     with pytest.raises(ValueError, match="mandate_reference must not be empty"):
         to_ubl(invoice)
+
+
+def test_tax_vat_amount_requires_tax_currency():
+    invoice = inv()
+    invoice.tax_vat_amount = invoice.total_vat
+    with pytest.raises(ValueError, match="tax_currency is required"):
+        to_ubl(invoice)
