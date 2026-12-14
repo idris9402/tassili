@@ -461,6 +461,17 @@ def to_ubl(invoice):
         _e(item, "Description", line.description)
         _e(item, "Name", line.description)
 
+        if line.item_classification_code:
+            cc = _a(item, "CommodityClassification")
+            attrs = {}
+            if line.item_classification_scheme:
+                attrs["listID"] = line.item_classification_scheme
+            if line.item_classification_version:
+                attrs["listVersionID"] = line.item_classification_version
+            _e(cc, "ItemClassificationCode", line.item_classification_code, **attrs)
+            if peppol and invoice.seller.country == "DK" and invoice.buyer.country == "DK" and line.item_classification_scheme == "TST":
+                if line.item_classification_version not in {"19.05.01", "19.0501", "26.08.01", "26.0801"}:
+                    raise ValueError("DK-R-003 requires UNSPSC version 19.05.01 or 26.08.01")
         tax_category = _a(item, "ClassifiedTaxCategory")
         _e(tax_category, "ID", validate_vat_category(line.vat_category))
         if line.vat_category != "O":
