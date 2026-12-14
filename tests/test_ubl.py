@@ -220,3 +220,15 @@ def test_cii_payment_means_without_iban():
     assert root.find(".//ram:PaymentReference", ram).text == "PMT-7"
     assert root.find(".//ram:PayeeSpecifiedCreditorFinancialInstitution/ram:BICID", ram).text == "BNPAFRPP"
     assert root.find(".//ram:SpecifiedTradePaymentTerms/ram:Description", ram).text == "30 days net"
+
+
+def test_payment_bic_without_iban_omits_empty_account_id():
+    invoice = inv()
+    invoice.payment_iban = None
+    invoice.payment_means_code = "30"
+    invoice.payment_bic = "BNPAFRPP"
+    root = ET.fromstring(to_ubl(invoice))
+    account = root.find(".//cac:PayeeFinancialAccount", NS)
+    assert account is not None
+    assert account.find("cbc:ID", NS) is None
+    assert account.find("cac:FinancialInstitutionBranch/cbc:ID", NS).text == "BNPAFRPP"
