@@ -238,6 +238,32 @@ def test_payment_bic_without_iban_omits_empty_account_id():
     assert account.find("cbc:ID", NS).text == "FR123456789"
     assert account.find("cac:FinancialInstitutionBranch/cbc:ID", NS).text == "BNPAFRPP"
 
+def test_ubl_credit_transfer_requires_payment_account_id():
+    invoice = inv()
+    invoice.payment_iban = None
+    invoice.payment_proprietary_id = None
+    invoice.payment_means_code = "30"
+    invoice.payment_bic = "BNPAFRPP"
+    try:
+        to_ubl(invoice)
+        assert False
+    except ValueError as exc:
+        assert "payment_iban or payment_proprietary_id" in str(exc)
+
+
+def test_ubl_sepa_credit_transfer_requires_payment_account_id():
+    invoice = inv()
+    invoice.payment_iban = None
+    invoice.payment_proprietary_id = None
+    invoice.payment_means_code = "58"
+    invoice.payment_bic = None
+    try:
+        to_ubl(invoice)
+        assert False
+    except ValueError as exc:
+        assert "payment_iban or payment_proprietary_id" in str(exc)
+
+
 def test_ubl_payment_iban_is_normalized():
     invoice = inv()
     invoice.payment_iban = "FR76 3000 6000 0112 3456 7890 189"
