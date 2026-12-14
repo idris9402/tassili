@@ -123,6 +123,8 @@ def _allowance_charge(parent, ac, currency, include_tax_category):
     if not reason:
         raise ValueError("allowance/charge reason is required")
     _e(node, "AllowanceChargeReason", reason)
+    if getattr(ac, "reason_code", None):
+        _e(node, "AllowanceChargeReasonCode", ac.reason_code)
     if include_tax_category:
         tax_category = _a(node, "TaxCategory")
         _e(tax_category, "ID", validate_vat_category(ac.vat_category))
@@ -340,6 +342,15 @@ def to_ubl(invoice):
         if invoice.buyer.siren is None:
             raise ValueError("Danish customer requires a legal identifier when used for domestic Peppol")
  
+    if peppol and invoice.seller.country == "DK" and invoice.buyer.country == "DK":
+        for ac in invoice.allowances + invoice.charges:
+            if ac.vat_category != "S":
+                reason = str(ac.reason).strip()
+                valid_reason = (len(reason) == 4 and reason.isdigit()) or (
+                    "#" in reason and not reason.startswith("#") and not reason.endswith("#")
+                )
+                if ac.reason_code != "ZZZ" or not valid_reason:
+                    raise ValueError("DK-R-004 requires reason_code ZZZ and a valid Danish non-VAT tax reason")
     if peppol:
         categories = {validate_vat_category(ln.vat_category) for ln in invoice.lines}
         categories.update(validate_vat_category(ac.vat_category) for ac in invoice.allowances + invoice.charges)
