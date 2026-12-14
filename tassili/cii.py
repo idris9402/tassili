@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_vat_category
+from .model import Invoice, Party, money, validate_payment_means_code, validate_vat_category
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -134,7 +134,7 @@ def to_cii(inv: Invoice) -> bytes:
         if not inv.payment_iban and not inv.payment_proprietary_id:
             raise ValueError("CII payment means requires payment_iban or payment_proprietary_id")
         pm = _el(st, "ram:SpecifiedTradeSettlementPaymentMeans")
-        _el(pm, "ram:TypeCode", inv.payment_means_code or "58")
+        _el(pm, "ram:TypeCode", validate_payment_means_code(inv.payment_means_code or "58"))
         if inv.payment_id:
             _el(st, "ram:PaymentReference", inv.payment_id)
         if inv.payment_iban:
