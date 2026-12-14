@@ -295,6 +295,18 @@ def test_ubl_proprietary_payment_account_is_serialized():
     assert account is not None
     assert account.find("cbc:ID", NS).text == "ACC-123"
 
+def test_ubl_delivery_actual_date_precedes_delivery_location():
+    invoice = inv()
+    invoice.delivery_address = "10 Delivery Street"
+    invoice.delivery_country = "FR"
+    invoice.actual_delivery_date = __import__("datetime").date(2026, 12, 14)
+    root = ET.fromstring(to_ubl(invoice))
+    delivery = root.find("cac:Delivery", NS)
+    tags = [child.tag.split("}")[-1] for child in delivery]
+    assert tags.index("ActualDeliveryDate") < tags.index("DeliveryLocation")
+    assert delivery.find("cbc:ActualDeliveryDate", NS).text == "2026-12-14"
+
+
 def test_ubl_delivery_address_mapping():
     invoice = inv()
     invoice.delivery_address = "10 Delivery Street"
