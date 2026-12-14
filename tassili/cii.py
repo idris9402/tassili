@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_payment_means_code, validate_vat_category
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_payment_means_code, validate_unit_code, validate_vat_category
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -86,7 +86,7 @@ def to_cii(inv: Invoice) -> bytes:
         _el(_el(item, "ram:SpecifiedTradeProduct"), "ram:Name", ln.description)
         agr = _el(item, "ram:SpecifiedLineTradeAgreement")
         _el(_el(agr, "ram:NetPriceProductTradePrice"), "ram:ChargeAmount", ln.unit_price)
-        _el(_el(item, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", ln.quantity, unitCode=ln.unit)
+        _el(_el(item, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", ln.quantity, unitCode=validate_unit_code(ln.unit))
         st = _el(item, "ram:SpecifiedLineTradeSettlement")
         tax = _el(st, "ram:ApplicableTradeTax")
         _el(tax, "ram:TypeCode", "VAT")

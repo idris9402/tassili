@@ -2,7 +2,7 @@
 from decimal import Decimal
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_payment_means_code, validate_vat_category
+from .model import validate_country_code, validate_currency_code, validate_payment_means_code, validate_unit_code, validate_vat_category
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -213,7 +213,7 @@ def to_ubl(invoice):
             line_node,
             "CreditedQuantity" if credit else "InvoicedQuantity",
             line.quantity,
-            unitCode=line.unit,
+            unitCode=validate_unit_code(line.unit),
         )
         _amount(line_node, "LineExtensionAmount", line.net, currency)
 
