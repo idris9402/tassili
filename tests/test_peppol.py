@@ -234,3 +234,25 @@ def test_peppol_danish_and_dutch_identifier_formats():
         import pytest
         with pytest.raises(ValueError):
             validate_eas_endpoint(value, scheme)
+
+
+def test_peppol_danish_and_dutch_identifier_formats():
+    from tassili.model import validate_eas_endpoint
+    import pytest
+    assert validate_eas_endpoint("DK12345678", "0184") == "DK12345678"
+    assert validate_eas_endpoint("12345678", "0184") == "12345678"
+    assert validate_eas_endpoint("1234567890", "0096") == "1234567890"
+    assert validate_eas_endpoint("DK12345678", "0198") == "DK12345678"
+    assert validate_eas_endpoint("12345678", "0106") == "12345678"
+    assert validate_eas_endpoint("12345678901234567890", "0190") == "12345678901234567890"
+    assert validate_eas_endpoint("NL123456789B12", "9944") == "NL123456789B12"
+    for value, scheme in [
+        ("DK1234567", "0184"),
+        ("123456789", "0096"),
+        ("SE12345678", "0198"),
+        ("1234567", "0106"),
+        ("1234567890123456789", "0190"),
+        ("NL123456789012", "9944"),
+    ]:
+        with pytest.raises(ValueError):
+            validate_eas_endpoint(value, scheme)
