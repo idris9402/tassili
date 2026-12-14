@@ -187,6 +187,7 @@ class Line:
     unit: str = "C62"
     price_base_quantity: Optional[Decimal] = None
     price_base_unit: Optional[str] = None
+    gross_price: Optional[Decimal] = None
     vat_category: str = "S"
     allowances: List[AllowanceCharge] = None
     charges: List[AllowanceCharge] = None
@@ -198,6 +199,10 @@ class Line:
             raise ValueError("line allowances must have charge_indicator=false")
         if any(not ac.charge_indicator for ac in self.charges):
             raise ValueError("line charges must have charge_indicator=true")
+        if self.gross_price is not None:
+            self.gross_price = money(self.gross_price)
+            if self.gross_price < self.unit_price:
+                raise ValueError("gross_price must be greater than or equal to unit_price")
         if self.price_base_quantity is not None:
             self.price_base_quantity = Decimal(self.price_base_quantity)
             if self.price_base_quantity <= 0:
