@@ -186,10 +186,20 @@ class Line:
     vat_rate: Decimal = Decimal("20")
     unit: str = "C62"
     vat_category: str = "S"
+    allowances: List[AllowanceCharge] = None
+    charges: List[AllowanceCharge] = None
+
+    def __post_init__(self):
+        self.allowances = list(self.allowances or [])
+        self.charges = list(self.charges or [])
+        if any(ac.charge_indicator for ac in self.allowances):
+            raise ValueError("line allowances must have charge_indicator=false")
+        if any(not ac.charge_indicator for ac in self.charges):
+            raise ValueError("line charges must have charge_indicator=true")
 
     @property
     def net(self) -> Decimal:
-        return money(self.quantity * self.unit_price)
+        return money(self.quantity * self.unit_price + sum((ac.amount for ac in self.charges), Decimal("0")) - sum((ac.amount for ac in self.allowances), Decimal("0")))
 
 
 @dataclass
