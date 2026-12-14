@@ -312,6 +312,7 @@ class Invoice:
                 unit=l.get("unit", "C62"),
                 price_base_quantity=(Decimal(str(l["price_base_quantity"])) if l.get("price_base_quantity") is not None else None),
                 price_base_unit=l.get("price_base_unit"),
+                gross_price=(Decimal(str(l["gross_price"])) if l.get("gross_price") is not None else None),
                 vat_category=validate_vat_category(l.get("vat_category", "S")),
                 allowances=[AllowanceCharge(**ac) for ac in l.get("allowances", [])],
                 charges=[AllowanceCharge(**ac) for ac in l.get("charges", [])],
