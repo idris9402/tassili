@@ -107,13 +107,17 @@ def to_cii(inv: Invoice) -> bytes:
 
     st = _el(tx, "ram:ApplicableHeaderTradeSettlement")
     _el(st, "ram:InvoiceCurrencyCode", inv.currency)
-    if inv.payment_iban or inv.payment_means_code or inv.payment_id or inv.payment_bic:
+    if inv.payment_iban or inv.payment_means_code or inv.payment_id or inv.payment_bic or inv.payment_proprietary_id:
+        if not inv.payment_iban and not inv.payment_proprietary_id:
+            raise ValueError("CII payment means requires payment_iban or payment_proprietary_id")
         pm = _el(st, "ram:SpecifiedTradeSettlementPaymentMeans")
         _el(pm, "ram:TypeCode", inv.payment_means_code or "58")
         if inv.payment_id:
             _el(st, "ram:PaymentReference", inv.payment_id)
         if inv.payment_iban:
             _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
+        elif inv.payment_proprietary_id:
+            _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:ProprietaryID", inv.payment_proprietary_id)
         if inv.payment_bic:
             fi = _el(pm, "ram:PayeeSpecifiedCreditorFinancialInstitution")
             _el(fi, "ram:BICID", inv.payment_bic)

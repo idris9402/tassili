@@ -197,11 +197,13 @@ def test_payment_terms_and_bic_without_iban():
     invoice.payment_iban = None
     invoice.payment_means_code = "30"
     invoice.payment_bic = "BNPAFRPP"
+    invoice.payment_proprietary_id = "FR123456789"
     invoice.payment_terms = "30 days net"
     root = ET.fromstring(to_ubl(invoice))
     payment = root.find("cac:PaymentMeans", NS)
     assert payment is not None
     assert payment.find("cbc:PaymentMeansCode", NS).text == "30"
+    assert payment.find("cac:PayeeFinancialAccount/cbc:ID", NS).text == "FR123456789"
     assert payment.find("cac:PayeeFinancialAccount/cac:FinancialInstitutionBranch/cbc:ID", NS).text == "BNPAFRPP"
     assert root.find("cac:PaymentTerms/cbc:Note", NS).text == "30 days net"
 
@@ -213,11 +215,13 @@ def test_cii_payment_means_without_iban():
     invoice.payment_means_code = "30"
     invoice.payment_id = "PMT-7"
     invoice.payment_bic = "BNPAFRPP"
+    invoice.payment_proprietary_id = "FR123456789"
     invoice.payment_terms = "30 days net"
     root = ET.fromstring(to_cii(invoice))
     ram = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
     assert root.find(".//ram:SpecifiedTradeSettlementPaymentMeans/ram:TypeCode", ram).text == "30"
     assert root.find(".//ram:PaymentReference", ram).text == "PMT-7"
+    assert root.find(".//ram:PayeePartyCreditorFinancialAccount/ram:ProprietaryID", ram).text == "FR123456789"
     assert root.find(".//ram:PayeeSpecifiedCreditorFinancialInstitution/ram:BICID", ram).text == "BNPAFRPP"
     assert root.find(".//ram:SpecifiedTradePaymentTerms/ram:Description", ram).text == "30 days net"
 
@@ -227,10 +231,11 @@ def test_payment_bic_without_iban_omits_empty_account_id():
     invoice.payment_iban = None
     invoice.payment_means_code = "30"
     invoice.payment_bic = "BNPAFRPP"
+    invoice.payment_proprietary_id = "FR123456789"
     root = ET.fromstring(to_ubl(invoice))
     account = root.find(".//cac:PayeeFinancialAccount", NS)
     assert account is not None
-    assert account.find("cbc:ID", NS) is None
+    assert account.find("cbc:ID", NS).text == "FR123456789"
     assert account.find("cac:FinancialInstitutionBranch/cbc:ID", NS).text == "BNPAFRPP"
 
 def test_ubl_payment_iban_is_normalized():
@@ -238,3 +243,15 @@ def test_ubl_payment_iban_is_normalized():
     invoice.payment_iban = "FR76 3000 6000 0112 3456 7890 189"
     root = ET.fromstring(to_ubl(invoice))
     assert root.find("cac:PaymentMeans/cac:PayeeFinancialAccount/cbc:ID", NS).text == "FR7630006000011234567890189"
+
+def test_cii_payment_bic_without_account_id_is_rejected():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.payment_iban = None
+    invoice.payment_means_code = "30"
+    invoice.payment_bic = "BNPAFRPP"
+    try:
+        to_cii(invoice)
+        assert False
+    except ValueError as exc:
+        assert "payment_iban or payment_proprietary_id" in str(exc)
