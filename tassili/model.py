@@ -170,6 +170,7 @@ class Invoice:
     buyer: Party
     lines: List[Line]
     currency: str = "EUR"
+    tax_currency: Optional[str] = None
     type_code: str = "380"
     due_date: Optional[date] = None
     buyer_reference: Optional[str] = None
