@@ -152,14 +152,26 @@ def to_ubl(invoice):
 
     if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id or invoice.payment_bic or invoice.payment_proprietary_id:
         payment = _a(root, "PaymentMeans")
-        _e(payment, "PaymentMeansCode", invoice.payment_means_code or "58")
+        payment_code = invoice.payment_means_code or "58"
+        _e(payment, "PaymentMeansCode", payment_code)
         if invoice.payment_id:
             _e(payment, "PaymentID", invoice.payment_id)
-        if invoice.payment_iban or invoice.payment_bic or invoice.payment_proprietary_id:
+
+        has_account_id = bool(invoice.payment_iban or invoice.payment_proprietary_id)
+        if payment_code in {"30", "58"} and not has_account_id:
+            raise ValueError(
+                "UBL payment means requires payment_iban or payment_proprietary_id"
+            )
+        if invoice.payment_bic and not has_account_id:
+            raise ValueError(
+                "UBL payment means requires payment_iban or payment_proprietary_id"
+            )
+
+        if has_account_id:
             account = _a(payment, "PayeeFinancialAccount")
             if invoice.payment_iban:
                 _e(account, "ID", invoice.payment_iban.replace(" ", ""))
-            elif invoice.payment_proprietary_id:
+            else:
                 _e(account, "ID", invoice.payment_proprietary_id)
             if invoice.payment_bic:
                 branch = _a(account, "FinancialInstitutionBranch")
