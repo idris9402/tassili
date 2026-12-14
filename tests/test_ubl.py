@@ -769,3 +769,41 @@ def test_invalid_eas_scheme_is_rejected_in_cii():
     invoice.seller.endpoint_scheme = "9999"
     with pytest.raises(ValueError, match="invalid EAS scheme"):
         to_cii(invoice)
+
+
+def test_whitespace_only_invoice_note_is_rejected():
+    invoice = inv()
+    invoice.note = "   "
+    with pytest.raises(ValueError, match="invoice note"):
+        to_ubl(invoice)
+
+
+def test_whitespace_only_buyer_reference_is_rejected():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "   "
+    with pytest.raises(ValueError, match="buyer_reference"):
+        to_ubl(invoice)
+
+
+def test_whitespace_only_order_reference_is_rejected():
+    invoice = inv()
+    invoice.order_reference = "   "
+    with pytest.raises(ValueError, match="order_reference"):
+        to_ubl(invoice)
+
+
+def test_whitespace_only_payment_id_is_rejected():
+    invoice = inv()
+    invoice.payment_means_code = "58"
+    invoice.payment_iban = "FR7630006000011234567890189"
+    invoice.payment_id = "   "
+    with pytest.raises(ValueError, match="payment_id"):
+        to_ubl(invoice)
+
+
+def test_whitespace_only_payment_terms_are_rejected():
+    invoice = inv()
+    invoice.payment_terms = "   "
+    with pytest.raises(ValueError, match="payment_terms"):
+        to_ubl(invoice)
