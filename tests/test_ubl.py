@@ -817,3 +817,36 @@ def test_payment_mandate_follows_payee_financial_account_in_ubl_sequence():
     payment = root.find("cac:PaymentMeans", NS)
     tags = [child.tag.split("}")[-1] for child in payment]
     assert tags.index("PayeeFinancialAccount") < tags.index("PaymentMandate")
+
+
+def test_whitespace_only_party_address_fields_are_omitted():
+    invoice = inv()
+    invoice.seller.address = "   "
+    invoice.seller.city = "   "
+    invoice.seller.postcode = "   "
+    root = ET.fromstring(to_ubl(invoice))
+    address = root.find("cac:AccountingSupplierParty/cac:Party/cac:PostalAddress", NS)
+    assert address.find("cbc:StreetName", NS) is None
+    assert address.find("cbc:CityName", NS) is None
+    assert address.find("cbc:PostalZone", NS) is None
+
+
+def test_whitespace_only_delivery_address_fields_are_omitted():
+    invoice = inv()
+    invoice.delivery_address = "   "
+    invoice.delivery_city = "   "
+    invoice.delivery_postcode = "   "
+    invoice.delivery_country = "FR"
+    root = ET.fromstring(to_ubl(invoice))
+    address = root.find("cac:Delivery/cac:DeliveryLocation/cac:Address", NS)
+    assert address.find("cbc:StreetName", NS) is None
+    assert address.find("cbc:CityName", NS) is None
+    assert address.find("cbc:PostalZone", NS) is None
+
+
+@pytest.mark.parametrize("field", ["payment_iban", "payment_bic", "payment_proprietary_id"])
+def test_whitespace_only_payment_fields_are_rejected(field):
+    invoice = inv()
+    setattr(invoice, field, "   ")
+    with pytest.raises(ValueError, match=f"{field} must not be empty"):
+        to_ubl(invoice)
