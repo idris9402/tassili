@@ -922,3 +922,20 @@ def test_line_allowance_vat_category_must_match_line():
     invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=0, vat_category="Z")]
     with pytest.raises(ValueError, match="must match the line"):
         invoice.lines[0].__post_init__()
+
+
+@pytest.mark.parametrize("category", ["E", "G", "K", "AE", "L", "M"])
+def test_zero_rate_vat_categories_reject_nonzero_rate(category):
+    invoice = inv()
+    invoice.lines[0].vat_category = category
+    invoice.lines[0].vat_rate = 20
+    with pytest.raises(ValueError, match="must have a zero VAT rate"):
+        invoice.lines[0].__post_init__()
+
+
+def test_standard_vat_category_rejects_zero_rate():
+    invoice = inv()
+    invoice.lines[0].vat_category = "S"
+    invoice.lines[0].vat_rate = 0
+    with pytest.raises(ValueError, match="must have a positive VAT rate"):
+        invoice.lines[0].__post_init__()
