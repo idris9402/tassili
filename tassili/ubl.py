@@ -310,6 +310,15 @@ def to_ubl(invoice):
         payment_terms = _a(root, "PaymentTerms")
         _e(payment_terms, "Note", payment_terms_text)
 
+    if peppol and invoice.seller.country == "DK" and invoice.buyer.country == "DK":
+        for role, party in (("seller", invoice.seller), ("buyer", invoice.buyer)):
+            if party.siren:
+                validate_peppol_scheme_identifier(party.siren, "0184")
+            elif role == "seller":
+                raise ValueError("Danish supplier requires a CVR legal identifier")
+        if invoice.buyer.siren is None:
+            raise ValueError("Danish customer requires a legal identifier when used for domestic Peppol")
+ 
     if peppol:
         categories = {validate_vat_category(ln.vat_category) for ln in invoice.lines}
         categories.update(validate_vat_category(ac.vat_category) for ac in invoice.allowances + invoice.charges)
