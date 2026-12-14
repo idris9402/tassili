@@ -888,6 +888,22 @@ def test_allowance_charge_requires_reason():
     with pytest.raises(ValueError, match="reason is required"):
         AllowanceCharge(amount=10, charge_indicator=False)
 
+def test_peppol_rejects_vat_id_without_country_prefix():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.seller.vat_id = "123456789"
+    with pytest.raises(ValueError, match="VAT identifier"):
+        to_ubl(invoice)
+
+def test_peppol_accepts_greek_el_vat_prefix():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.seller.vat_id = "EL123456789"
+    xml = to_ubl(invoice)
+    assert "EL123456789" in xml.decode()
+
 def test_peppol_o_category_omits_vat_percent():
     invoice = inv()
     invoice.profile = "peppol"
