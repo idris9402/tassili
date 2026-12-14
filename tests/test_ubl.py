@@ -503,6 +503,23 @@ def test_reverse_charge_requires_exact_reason_in_ubl():
         to_ubl(invoice)
 
 
+def test_reverse_charge_vatex_code_in_ubl():
+    invoice = inv()
+    invoice.lines[0].vat_category = "AE"
+    invoice.vat_exemption_reason = "VATEX-EU-AE"
+    root = ET.fromstring(to_ubl(invoice))
+    codes = root.findall(".//cbc:TaxExemptionReasonCode", NS)
+    assert codes and codes[0].text == "VATEX-EU-AE"
+
+
+def test_mismatched_vatex_code_and_vat_category_is_rejected():
+    invoice = inv()
+    invoice.lines[0].vat_category = "AE"
+    invoice.vat_exemption_reason = "VATEX-EU-G"
+    with pytest.raises(ValueError, match="requires VAT category G"):
+        to_ubl(invoice)
+
+
 def test_reverse_charge_valid_reason_in_ubl():
     invoice = inv()
     invoice.lines[0].vat_category = "AE"
