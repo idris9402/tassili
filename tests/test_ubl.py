@@ -576,6 +576,17 @@ def test_peppol_price_base_quantity_drives_r120_line_amount():
     assert amount.text == "20.00"
 
 
+def test_empty_invoice_number_is_rejected():
+    with pytest.raises(ValueError, match="invoice number"):
+        Invoice.from_dict({
+            "number": "   ",
+            "issue_date": "2026-12-14",
+            "seller": {"name": "Seller", "country": "FR"},
+            "buyer": {"name": "Buyer", "country": "FR"},
+            "lines": [{"description": "Service", "quantity": 1, "unit_price": 10}],
+        })
+
+
 def test_empty_line_description_is_rejected():
     with pytest.raises(ValueError, match="line description"):
         Invoice.from_dict({
