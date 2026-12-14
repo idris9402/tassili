@@ -232,3 +232,9 @@ def test_payment_bic_without_iban_omits_empty_account_id():
     assert account is not None
     assert account.find("cbc:ID", NS) is None
     assert account.find("cac:FinancialInstitutionBranch/cbc:ID", NS).text == "BNPAFRPP"
+
+def test_ubl_payment_iban_is_normalized():
+    invoice = inv()
+    invoice.payment_iban = "FR76 3000 6000 0112 3456 7890 189"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find("cac:PaymentMeans/cac:PayeeFinancialAccount/cbc:ID", NS).text == "FR7630006000011234567890189"
