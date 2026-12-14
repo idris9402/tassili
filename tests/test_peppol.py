@@ -197,3 +197,18 @@ def test_peppol_0007_endpoint_validates_swedish_organization_number():
     assert validate_eas_endpoint("5560160680", "0007") == "5560160680"
     with pytest.raises(ValueError):
         validate_eas_endpoint("5560160681", "0007")
+
+
+def test_peppol_0192_endpoint_validates_norwegian_organization_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("984661185", "0192") == "984661185"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("984661186", "0192")
+
+
+def test_peppol_0184_endpoint_validates_danish_cvr_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("33766995", "0184") == "33766995"
+    assert validate_eas_endpoint("DK33766995", "0184") == "33766995"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("1234567", "0184")
