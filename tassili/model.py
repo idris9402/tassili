@@ -217,6 +217,8 @@ class Line:
             raise ValueError(f"VAT category {line_category} must have a zero VAT rate")
         if line_category == "S" and line_rate <= 0:
             raise ValueError("VAT category S must have a positive VAT rate")
+        if line_category in {"E", "G", "K", "AE", "L", "M"} and line_rate != 0:
+            raise ValueError(f"VAT category {line_category} must have a zero VAT rate")
         for ac in self.allowances + self.charges:
             if ac.vat_category != line_category or Decimal(ac.vat_rate) != line_rate:
                 raise ValueError("line allowance/charge VAT category and rate must match the line")
