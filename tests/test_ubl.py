@@ -465,6 +465,29 @@ def test_cii_unit_code_is_normalized_to_uppercase():
     assert root.find(".//ram:SpecifiedLineTradeDelivery/ram:BilledQuantity", ram).attrib["unitCode"] == "C62"
 
 
+
+def test_invalid_gln_is_rejected_for_scheme_0088_in_ubl():
+    invoice = inv()
+    invoice.seller.endpoint_id = "1234567890123"
+    with pytest.raises(ValueError, match="invalid GLN"):
+        to_ubl(invoice)
+
+
+def test_valid_gln_is_accepted_for_scheme_0088_in_ubl():
+    invoice = inv()
+    invoice.seller.endpoint_id = "9501101530003"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find("cac:AccountingSupplierParty/cac:Party/cbc:EndpointID", NS).text == "9501101530003"
+
+
+def test_invalid_gln_is_rejected_for_scheme_0088_in_cii():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.seller.endpoint_id = "1234567890123"
+    with pytest.raises(ValueError, match="invalid GLN"):
+        to_cii(invoice)
+
+
 def test_invalid_eas_scheme_is_rejected_in_ubl():
     invoice = inv()
     invoice.seller.endpoint_scheme = "9999"
