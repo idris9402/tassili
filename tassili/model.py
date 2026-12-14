@@ -209,7 +209,8 @@ class Line:
 
     @property
     def net(self) -> Decimal:
-        return money(self.quantity * self.unit_price + sum((ac.amount for ac in self.charges), Decimal("0")) - sum((ac.amount for ac in self.allowances), Decimal("0")))
+        base = self.price_base_quantity or Decimal("1")
+        return money(self.quantity * (self.unit_price / base) + sum((ac.amount for ac in self.charges), Decimal("0")) - sum((ac.amount for ac in self.allowances), Decimal("0")))
 
 
 @dataclass
