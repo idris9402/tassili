@@ -189,7 +189,7 @@ def to_ubl(invoice):
         _amount(subtotal, "TaxableAmount", values["base"], invoice.currency)
         _amount(subtotal, "TaxAmount", values["tax"], invoice.currency)
         tax_category = _a(subtotal, "TaxCategory")
-        _e(tax_category, "ID", category)
+        _e(tax_category, "ID", validate_vat_category(category))
         _e(tax_category, "Percent", f"{rate:.2f}")
         if category in EXEMPT_CATEGORIES and invoice.exemption_text:
             _e(tax_category, "TaxExemptionReason", invoice.exemption_text)
@@ -220,7 +220,7 @@ def to_ubl(invoice):
         _e(item, "Name", line.description)
 
         tax_category = _a(item, "ClassifiedTaxCategory")
-        _e(tax_category, "ID", line.vat_category)
+        _e(tax_category, "ID", validate_vat_category(line.vat_category))
         _e(tax_category, "Percent", f"{line.vat_rate:.2f}")
         tax_scheme = _a(tax_category, "TaxScheme")
         _e(tax_scheme, "ID", "VAT")
