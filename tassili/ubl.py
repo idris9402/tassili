@@ -194,8 +194,21 @@ def to_ubl(invoice):
         tax_category = _a(subtotal, "TaxCategory")
         _e(tax_category, "ID", validate_vat_category(category))
         _e(tax_category, "Percent", f"{rate:.2f}")
-        if category in EXEMPT_CATEGORIES and invoice.exemption_text:
-            _e(tax_category, "TaxExemptionReason", invoice.exemption_text)
+        if category in EXEMPT_CATEGORIES:
+            reason = (invoice.exemption_text or "").strip()
+            if not reason:
+                raise ValueError(f"VAT category {category} requires an exemption reason")
+            expected = {
+                "AE": "Reverse charge",
+                "K": "Intra-community supply",
+                "G": "Export outside the EU",
+                "O": "Not subject to VAT",
+            }
+            if category in expected and reason.casefold() != expected[category].casefold():
+                raise ValueError(
+                    f"VAT category {category} requires exemption reason '{expected[category]}'"
+                )
+            _e(tax_category, "TaxExemptionReason", reason)
         tax_scheme = _a(tax_category, "TaxScheme")
         _e(tax_scheme, "ID", "VAT")
 
