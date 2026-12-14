@@ -187,6 +187,12 @@ def to_ubl(invoice):
         _e(payment, "PaymentMeansCode", payment_code)
         if invoice.payment_id:
             _e(payment, "PaymentID", invoice.payment_id)
+        if invoice.payment_means_code in {"49", "59"}:
+            if invoice.mandate_reference:
+                mandate = _a(payment, "PaymentMandate")
+                _e(mandate, "ID", invoice.mandate_reference)
+            elif peppol:
+                raise ValueError("mandate_reference is required for direct debit")
 
         has_account_id = bool(invoice.payment_iban or invoice.payment_proprietary_id)
         if payment_code in {"30", "58"} and not has_account_id:
