@@ -884,3 +884,18 @@ def test_tax_vat_amount_requires_tax_currency():
     invoice.tax_vat_amount = invoice.total_vat
     with pytest.raises(ValueError, match="tax_currency is required"):
         to_ubl(invoice)
+
+
+def test_allowance_charge_amount_must_be_non_negative():
+    with pytest.raises(ValueError, match="must not be negative"):
+        AllowanceCharge(amount=-1, charge_indicator=False)
+
+
+def test_allowance_charge_base_amount_must_be_positive():
+    with pytest.raises(ValueError, match="base_amount must be greater than zero"):
+        AllowanceCharge(amount=0, charge_indicator=False, base_amount=0, percentage=0)
+
+
+def test_allowance_charge_percentage_must_be_non_negative():
+    with pytest.raises(ValueError, match="percentage must not be negative"):
+        AllowanceCharge(amount=0, charge_indicator=False, base_amount=100, percentage=-1)
