@@ -132,7 +132,13 @@ def to_ubl(invoice):
     if invoice.note:
         _e(root, "Note", invoice.note)
 
-    _e(root, "DocumentCurrencyCode", validate_currency_code(invoice.currency))
+    document_currency = validate_currency_code(invoice.currency)
+    _e(root, "DocumentCurrencyCode", document_currency)
+    if invoice.tax_currency:
+        tax_currency = validate_currency_code(invoice.tax_currency)
+        if peppol and tax_currency == document_currency:
+            raise ValueError("TaxCurrencyCode must differ from DocumentCurrencyCode")
+        _e(root, "TaxCurrencyCode", tax_currency)
 
     if invoice.buyer_reference:
         _e(root, "BuyerReference", invoice.buyer_reference)
