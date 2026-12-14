@@ -209,6 +209,17 @@ class Line:
             raise ValueError("line allowances must have charge_indicator=false")
         if any(not ac.charge_indicator for ac in self.charges):
             raise ValueError("line charges must have charge_indicator=true")
+        line_category = validate_vat_category(self.vat_category)
+        line_rate = Decimal(self.vat_rate)
+        if line_category == "O" and line_rate != 0:
+            raise ValueError("VAT category O must have a zero VAT rate")
+        if line_category in {"G", "Z"} and line_rate != 0:
+            raise ValueError(f"VAT category {line_category} must have a zero VAT rate")
+        if line_category == "S" and line_rate <= 0:
+            raise ValueError("VAT category S must have a positive VAT rate")
+        for ac in self.allowances + self.charges:
+            if ac.vat_category != line_category or Decimal(ac.vat_rate) != line_rate:
+                raise ValueError("line allowance/charge VAT category and rate must match the line")
         if self.gross_price is not None:
             self.gross_price = money(self.gross_price)
             if self.gross_price < self.unit_price:
@@ -280,15 +291,17 @@ class Invoice:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
         for ln in self.lines:
             category = validate_vat_category(ln.vat_category)
-            key = (category, Decimal(ln.vat_rate))
+            rate = Decimal(ln.vat_rate)
+            key = (category, rate)
             g = groups.setdefault(key, {"base": Decimal("0")})
+            # Line-level allowances/charges are already included in ln.net.
             g["base"] += ln.net
         for ac in self.allowances + self.charges:
             key = (validate_vat_category(ac.vat_category), Decimal(ac.vat_rate))
             groups.setdefault(key, {"base": Decimal("0")})["base"] += ac.signed_amount
         for (cat, rate), g in groups.items():
             g["base"] = money(g["base"])
-            g["tax"] = money(g["base"] * rate / 100)
+            g["tax"] = Decimal("0") if cat == "O" else money(g["base"] * rate / 100)
         return groups
 
     @property
