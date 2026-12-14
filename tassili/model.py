@@ -57,6 +57,7 @@ class Invoice:
     payment_means_code: Optional[str] = None
     payment_id: Optional[str] = None
     payment_bic: Optional[str] = None
+    payment_terms: Optional[str] = None
     note: Optional[str] = None
     profile: str = "eu"
     prepaid_amount: Decimal = Decimal("0")            # BT-113: already paid (deposit, settled at issue)
@@ -129,6 +130,7 @@ class Invoice:
             payment_means_code=d.get("payment_means_code"),
             payment_id=d.get("payment_id"),
             payment_bic=d.get("payment_bic"),
+            payment_terms=d.get("payment_terms"),
             note=d.get("note"),
             profile=d.get("profile", "eu"),
             prepaid_amount=money(Decimal(str(d.get("prepaid_amount", 0)))),

@@ -107,12 +107,13 @@ def to_cii(inv: Invoice) -> bytes:
 
     st = _el(tx, "ram:ApplicableHeaderTradeSettlement")
     _el(st, "ram:InvoiceCurrencyCode", inv.currency)
-    if inv.payment_iban:
+    if inv.payment_iban or inv.payment_means_code or inv.payment_id or inv.payment_bic:
         pm = _el(st, "ram:SpecifiedTradeSettlementPaymentMeans")
         _el(pm, "ram:TypeCode", inv.payment_means_code or "58")
         if inv.payment_id:
             _el(st, "ram:PaymentReference", inv.payment_id)
-        _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
+        if inv.payment_iban:
+            _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
         if inv.payment_bic:
             fi = _el(pm, "ram:PayeeSpecifiedCreditorFinancialInstitution")
             _el(fi, "ram:BICID", inv.payment_bic)
@@ -125,8 +126,12 @@ def to_cii(inv: Invoice) -> bytes:
         _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", cat)
         _el(t, "ram:RateApplicablePercent", _rate(rate))
-    if inv.due_date:
-        _date(_el(st, "ram:SpecifiedTradePaymentTerms"), "ram:DueDateDateTime", inv.due_date)
+    if inv.due_date or inv.payment_terms:
+        terms = _el(st, "ram:SpecifiedTradePaymentTerms")
+        if inv.due_date:
+            _date(terms, "ram:DueDateDateTime", inv.due_date)
+        if inv.payment_terms:
+            _el(terms, "ram:Description", inv.payment_terms)
     ms = _el(st, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
     _el(ms, "ram:LineTotalAmount", inv.total_net)
     _el(ms, "ram:TaxBasisTotalAmount", inv.total_net)

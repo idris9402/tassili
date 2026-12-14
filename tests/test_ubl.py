@@ -190,3 +190,33 @@ def test_ubl_nested_sequences_payment_party_and_line():
     item_tags = [child.tag.split("}")[-1] for child in item]
     assert item_tags.index("Description") < item_tags.index("Name")
     assert item_tags.index("Name") < item_tags.index("ClassifiedTaxCategory")
+
+
+def test_payment_terms_and_bic_without_iban():
+    invoice = inv()
+    invoice.payment_iban = None
+    invoice.payment_means_code = "30"
+    invoice.payment_bic = "BNPAFRPP"
+    invoice.payment_terms = "30 days net"
+    root = ET.fromstring(to_ubl(invoice))
+    payment = root.find("cac:PaymentMeans", NS)
+    assert payment is not None
+    assert payment.find("cbc:PaymentMeansCode", NS).text == "30"
+    assert payment.find("cac:PayeeFinancialAccount/cac:FinancialInstitutionBranch/cbc:ID", NS).text == "BNPAFRPP"
+    assert root.find("cac:PaymentTerms/cbc:Note", NS).text == "30 days net"
+
+
+def test_cii_payment_means_without_iban():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.payment_iban = None
+    invoice.payment_means_code = "30"
+    invoice.payment_id = "PMT-7"
+    invoice.payment_bic = "BNPAFRPP"
+    invoice.payment_terms = "30 days net"
+    root = ET.fromstring(to_cii(invoice))
+    ram = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
+    assert root.find(".//ram:SpecifiedTradeSettlementPaymentMeans/ram:TypeCode", ram).text == "30"
+    assert root.find(".//ram:PaymentReference", ram).text == "PMT-7"
+    assert root.find(".//ram:PayeeSpecifiedCreditorFinancialInstitution/ram:BICID", ram).text == "BNPAFRPP"
+    assert root.find(".//ram:SpecifiedTradePaymentTerms/ram:Description", ram).text == "30 days net"
