@@ -148,6 +148,36 @@ class Party:
     endpoint_scheme: Optional[str] = None
 
 
+
+@dataclass
+class AllowanceCharge:
+    amount: Decimal
+    charge_indicator: bool
+    base_amount: Optional[Decimal] = None
+    percentage: Optional[Decimal] = None
+    vat_rate: Decimal = Decimal("20")
+    vat_category: str = "S"
+    reason: Optional[str] = None
+
+    def __post_init__(self):
+        self.amount = money(self.amount)
+        if not isinstance(self.charge_indicator, bool):
+            raise ValueError("charge_indicator must be a boolean")
+        if (self.base_amount is None) != (self.percentage is None):
+            raise ValueError("base_amount and percentage must be provided together")
+        if self.base_amount is not None:
+            self.base_amount = money(self.base_amount)
+            self.percentage = Decimal(self.percentage)
+            if abs(self.amount - self.base_amount * self.percentage / 100) > Decimal("0.02"):
+                raise ValueError("allowance/charge amount must equal base amount * percentage/100")
+        self.vat_rate = Decimal(self.vat_rate)
+        self.vat_category = validate_vat_category(self.vat_category)
+
+    @property
+    def signed_amount(self):
+        return self.amount if self.charge_indicator else -self.amount
+
+
 @dataclass
 class Line:
     description: str
