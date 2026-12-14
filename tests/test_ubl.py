@@ -671,8 +671,8 @@ def test_price_base_unit_must_match_invoiced_unit():
 
 def test_peppol_allowance_charge_serialization_and_totals():
     invoice = inv()
-    invoice.allowances = [AllowanceCharge(10, False, base_amount=100, percentage=10)]
-    invoice.charges = [AllowanceCharge(5, True)]
+    invoice.allowances = [AllowanceCharge(10, False, base_amount=100, percentage=10, reason="Discount")]
+    invoice.charges = [AllowanceCharge(5, True, reason="Shipping")]
     root = ET.fromstring(to_ubl(invoice))
     ac = root.findall("./cac:AllowanceCharge", NS)
     assert len(ac) == 2
@@ -682,12 +682,12 @@ def test_peppol_allowance_charge_serialization_and_totals():
 
 def test_allowance_charge_requires_base_and_percentage_together():
     with pytest.raises(ValueError, match="provided together"):
-        AllowanceCharge(10, False, base_amount=100)
+        AllowanceCharge(10, False, base_amount=100, reason="Discount")
 
 
 def test_allowance_charge_percentage_must_match_amount():
     with pytest.raises(ValueError, match="must equal"):
-        AllowanceCharge(11, False, base_amount=100, percentage=10)
+        AllowanceCharge(11, False, base_amount=100, percentage=10, reason="Discount")
 
 
 def test_peppol_tax_currency_vat_amount_must_have_same_sign():
@@ -886,24 +886,39 @@ def test_tax_vat_amount_requires_tax_currency():
         to_ubl(invoice)
 
 
+def test_allowance_charge_requires_reason():
+    with pytest.raises(ValueError, match="reason is required"):
+        AllowanceCharge(amount=10, charge_indicator=False)
+
+def test_peppol_o_category_omits_vat_percent():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.lines[0].vat_category = "O"
+    invoice.lines[0].vat_rate = 0
+    invoice.vat_exemption_reason = "Not subject to VAT"
+    root = ET.fromstring(to_ubl(invoice))
+    category = root.find(".//cac:TaxSubtotal/cac:TaxCategory", NS)
+    assert category.find("cbc:Percent", NS) is None
+
 def test_allowance_charge_amount_must_be_non_negative():
     with pytest.raises(ValueError, match="must not be negative"):
-        AllowanceCharge(amount=-1, charge_indicator=False)
+        AllowanceCharge(amount=-1, charge_indicator=False, reason="Discount")
 
 
 def test_allowance_charge_base_amount_must_be_positive():
     with pytest.raises(ValueError, match="base_amount must be greater than zero"):
-        AllowanceCharge(amount=0, charge_indicator=False, base_amount=0, percentage=0)
+        AllowanceCharge(amount=0, charge_indicator=False, base_amount=0, percentage=0, reason="Discount")
 
 
 def test_allowance_charge_percentage_must_be_non_negative():
     with pytest.raises(ValueError, match="percentage must not be negative"):
-        AllowanceCharge(amount=0, charge_indicator=False, base_amount=100, percentage=-1)
+        AllowanceCharge(amount=0, charge_indicator=False, base_amount=100, percentage=-1, reason="Discount")
 
 
 def test_vat_breakdown_does_not_double_count_line_allowances():
     invoice = inv()
-    invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=20, vat_category="S")]
+    invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=20, vat_category="S", reason="Discount")]
     assert invoice.lines[0].net == 90
     breakdown = invoice.vat_breakdown()
     assert breakdown[("S", 20)]["base"] == 90
@@ -919,7 +934,7 @@ def test_vat_category_o_has_zero_tax():
 
 def test_line_allowance_vat_category_must_match_line():
     invoice = inv()
-    invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=0, vat_category="Z")]
+    invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=0, vat_category="Z", reason="Discount")]
     with pytest.raises(ValueError, match="must match the line"):
         invoice.lines[0].__post_init__()
 
