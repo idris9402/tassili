@@ -19,6 +19,15 @@ PEPPOL_CUSTOMIZATION_ID = (
     "urn:fdc:peppol.eu:2017:poacc:billing:3.0"
 )
 PEPPOL_PROFILE_ID = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
+PEPPOL_FRANCE_REGULATED_PROFILE_ID = "urn:peppol:france:billing:regulated"
+PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID = "urn:peppol:france:billing:non-regulated"
+PEPPOL_PROFILE_IDS = {
+    "peppol": PEPPOL_PROFILE_ID,
+    "peppol_france_regulated": PEPPOL_FRANCE_REGULATED_PROFILE_ID,
+    "peppol_france_non_regulated": PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID,
+    PEPPOL_FRANCE_REGULATED_PROFILE_ID: PEPPOL_FRANCE_REGULATED_PROFILE_ID,
+    PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID: PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID,
+}
 EXEMPT_CATEGORIES = {"E", "AE", "K", "G", "O"}   # categories that need an exemption reason
 
 
@@ -114,7 +123,7 @@ def _allowance_charge(parent, ac, currency, include_tax_category):
 
 def to_ubl(invoice):
     """Serialize an Invoice/CreditNote to UBL 2.1."""
-    peppol = invoice.profile == "peppol"
+    peppol = invoice.profile in PEPPOL_PROFILE_IDS
     if peppol:
         if not invoice.buyer_reference and not invoice.order_reference:
             raise ValueError("Peppol requires buyer_reference or order_reference")
@@ -150,7 +159,7 @@ def to_ubl(invoice):
         PEPPOL_CUSTOMIZATION_ID if peppol else EN16931_CUSTOMIZATION_ID,
     )
     if peppol:
-        _e(root, "ProfileID", PEPPOL_PROFILE_ID)
+        _e(root, "ProfileID", PEPPOL_PROFILE_IDS[invoice.profile])
 
     _e(root, "ID", str(invoice.number).strip())
     _e(root, "IssueDate", invoice.issue_date.isoformat())
