@@ -62,3 +62,27 @@ def test_swedish_peppol_vat_format_is_enforced_in_cii():
     import pytest
     with pytest.raises(ValueError):
         validate_swedish_vat_id("SE5560160680")
+
+
+def test_swedish_f_skatt_registration_is_serialized_in_cii():
+    from datetime import date
+    from decimal import Decimal
+    from tassili.model import Invoice, Line, Party
+    from tassili.cii import to_cii
+    seller = Party(name="Seller", country="SE", vat_id="SE556016068001",
+                   siren="5560160680", tax_registration_identifier="Godkänd för F-skatt",
+                   endpoint_id="5560160680", endpoint_scheme="0007")
+    buyer = Party(name="Buyer", country="SE", vat_id="SE556016068001",
+                  endpoint_id="5560160680", endpoint_scheme="0007")
+    inv = Invoice(number="F-SKATT-CII", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
+                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"))],
+                  buyer_reference="REF", profile="peppol")
+    xml = to_cii(inv).decode("utf-8")
+    assert 'schemeID="FC">Godkänd för F-skatt' in xml
+    bad = Party(name="Seller", country="SE", vat_id="SE556016068001",
+                siren="5560160680", tax_registration_identifier="Wrong",
+                endpoint_id="5560160680", endpoint_scheme="0007")
+    inv.seller = bad
+    import pytest
+    with pytest.raises(ValueError):
+        to_cii(inv)
