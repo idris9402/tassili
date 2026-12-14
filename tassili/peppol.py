@@ -156,13 +156,21 @@ def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | N
         f"{route.receiver.scheme}:{route.receiver.value}"
     )
 
-    doc_id = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}DocumentIdentification")
-    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Standard").text = (
-        "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+    # The SBDH DocumentIdentification must describe the actual UBL document,
+    # not always an Invoice. CreditNote routes use the corresponding UBL
+    # CreditNote standard and type.
+    is_credit_note = "CreditNote-2::CreditNote" in route.document_type_id
+    document_standard = (
+        "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+        if is_credit_note
+        else "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
     )
+    document_type = "CreditNote" if is_credit_note else "Invoice"
+    doc_id = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}DocumentIdentification")
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Standard").text = document_standard
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}TypeVersion").text = "2.1"
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}InstanceIdentifier").text = identifier
-    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Type").text = "Invoice"
+    ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}Type").text = document_type
     ET.SubElement(doc_id, f"{{{SBDH_NAMESPACE}}}CreationDateAndTime").text = _now()
 
     scope = ET.SubElement(header, f"{{{SBDH_NAMESPACE}}}BusinessScope")
