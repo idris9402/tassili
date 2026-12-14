@@ -1,5 +1,7 @@
 import xml.etree.ElementTree as ET
 
+import pytest
+
 from tassili import Invoice, Party, to_ubl
 
 NS = {
