@@ -215,6 +215,11 @@ def to_ubl(invoice):
     tax_total = _a(root, "TaxTotal")
     currency = validate_currency_code(invoice.currency)
     _amount(tax_total, "TaxAmount", invoice.total_vat, currency)
+    if invoice.tax_currency:
+        if invoice.tax_vat_amount is None:
+            raise ValueError("tax_vat_amount is required when tax_currency is provided")
+        accounting_tax_total = _a(root, "TaxTotal")
+        _amount(accounting_tax_total, "TaxAmount", invoice.tax_vat_amount, validate_currency_code(invoice.tax_currency))
     for (category, rate), values in invoice.vat_breakdown().items():
         subtotal = _a(tax_total, "TaxSubtotal")
         _amount(subtotal, "TaxableAmount", values["base"], currency)
