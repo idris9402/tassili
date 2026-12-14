@@ -1080,3 +1080,18 @@ def test_swedish_peppol_vat_format_is_enforced():
         validate_swedish_vat_id("SE5560160680")
     with pytest.raises(ValueError):
         validate_swedish_vat_id("SE5560160680AB")
+
+
+def test_swedish_domestic_standard_vat_rates_are_restricted():
+    from datetime import date
+    from decimal import Decimal
+    import pytest
+    from tassili.model import Invoice, Line, Party
+    seller = Party(name="Seller", country="SE", vat_id="SE556016068001", endpoint_id="5560160680", endpoint_scheme="0007")
+    buyer = Party(name="Buyer", country="SE", vat_id="SE556016068001", endpoint_id="5560160680", endpoint_scheme="0007")
+    bad = Invoice(number="SE-R-006", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
+                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("20"), vat_category="S")],
+                  buyer_reference="REF", profile="peppol")
+    with pytest.raises(ValueError):
+        from tassili.ubl import to_ubl
+        to_ubl(bad)
