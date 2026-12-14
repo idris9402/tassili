@@ -2,7 +2,7 @@
 from decimal import Decimal
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
+from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -73,6 +73,8 @@ def _party(parent, name, party, require_endpoint=False):
     if party.vat_id is not None and not party_vat_id:
         raise ValueError(f"{name} vat_id must not be empty")
     if party_vat_id:
+        if require_endpoint:
+            party_vat_id = validate_peppol_vat_id(party_vat_id)
         tax = _a(p, "PartyTaxScheme")
         _e(tax, "CompanyID", party_vat_id)
         scheme = _a(tax, "TaxScheme")
