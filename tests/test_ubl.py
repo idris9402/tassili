@@ -503,6 +503,15 @@ def test_reverse_charge_requires_exact_reason_in_ubl():
         to_ubl(invoice)
 
 
+def test_reverse_charge_valid_reason_in_ubl():
+    invoice = inv()
+    invoice.lines[0].vat_category = "AE"
+    invoice.vat_exemption_reason = "Reverse charge"
+    root = ET.fromstring(to_ubl(invoice))
+    reasons = root.findall(".//cbc:TaxExemptionReason", NS)
+    assert reasons and reasons[0].text == "Reverse charge"
+
+
 def test_peppol_credit_note_type_396_uses_creditnote_root():
     invoice = inv()
     invoice.type_code = "396"
