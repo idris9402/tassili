@@ -986,3 +986,18 @@ def test_from_dict_parses_tax_currency_and_amount():
     parsed = Invoice.from_dict(data)
     assert parsed.tax_currency == "DZD"
     assert parsed.tax_vat_amount == Decimal("123.45")
+
+
+def test_line_net_rounds_base_calculation_before_adjustments():
+    line = Line(
+        description="Rounding",
+        quantity=Decimal("3"),
+        unit_price=Decimal("0.333"),
+        vat_rate=20,
+        allowances=[AllowanceCharge(amount=Decimal("0.01"), charge_indicator=False,
+                                    vat_rate=20, vat_category="S", reason="Discount")],
+        charges=[AllowanceCharge(amount=Decimal("0.02"), charge_indicator=True,
+                                vat_rate=20, vat_category="S", reason="Charge")],
+    )
+    # 3 * 0.333 = 0.999 -> 1.00, then +0.02 - 0.01 = 1.01.
+    assert line.net == Decimal("1.01")
