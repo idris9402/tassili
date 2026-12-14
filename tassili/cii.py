@@ -59,6 +59,14 @@ def _party(parent, tag, p: Party):
     if p.vat_id:
         tr = _el(tp, "ram:SpecifiedTaxRegistration")
         _el(tr, "ram:ID", p.vat_id, schemeID="VA")
+    tax_registration = str(p.tax_registration_identifier or "").strip()
+    if p.tax_registration_identifier is not None and not tax_registration:
+        raise ValueError("tax_registration_identifier must not be empty")
+    if tax_registration:
+        if p.country == "SE" and tax_registration.upper() != "GODKÄND FÖR F-SKATT":
+            raise ValueError("Swedish seller tax registration identifier must state 'Godkänd för F-skatt'")
+        tr = _el(tp, "ram:SpecifiedTaxRegistration")
+        _el(tr, "ram:ID", tax_registration, schemeID="FC")
 
 
 def _rate(r) -> str:
