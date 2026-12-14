@@ -939,3 +939,50 @@ def test_standard_vat_category_rejects_zero_rate():
     invoice.lines[0].vat_rate = 0
     with pytest.raises(ValueError, match="must have a positive VAT rate"):
         invoice.lines[0].__post_init__()
+
+
+@pytest.mark.parametrize(("category", "seller_vat", "buyer_vat"), [
+    ("E", None, "BE0123456789"),
+    ("G", None, "BE0123456789"),
+    ("K", "BE0123456789", None),
+    ("AE", None, "BE0123456789"),
+])
+def test_peppol_special_vat_categories_require_identifiers(category, seller_vat, buyer_vat):
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.seller.vat_id = seller_vat
+    invoice.buyer.vat_id = buyer_vat
+    invoice.lines[0].vat_category = category
+    invoice.lines[0].vat_rate = 0
+    with pytest.raises(ValueError):
+        to_ubl(invoice)
+
+
+def test_peppol_k_requires_delivery_date_and_country():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.seller.vat_id = "BE0123456789"
+    invoice.buyer.vat_id = "BE9876543210"
+    invoice.lines[0].vat_category = "K"
+    invoice.lines[0].vat_rate = 0
+    with pytest.raises(ValueError, match="VAT category K"):
+        to_ubl(invoice)
+
+
+def test_peppol_o_rejects_vat_identifiers():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.lines[0].vat_category = "O"
+    invoice.lines[0].vat_rate = 0
+    invoice.seller.vat_id = "BE0123456789"
+    with pytest.raises(ValueError, match="VAT category O"):
+        to_ubl(invoice)
+
+
+def test_from_dict_parses_tax_currency_and_amount():
+    data = invoice_dict()
+    data["tax_currency"] = "DZD"
+    data["tax_vat_amount"] = "123.45"
+    parsed = Invoice.from_dict(data)
+    assert parsed.tax_currency == "DZD"
+    assert parsed.tax_vat_amount == Decimal("123.45")
