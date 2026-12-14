@@ -387,3 +387,46 @@ def test_payment_means_code_is_normalized_to_uppercase():
     invoice.payment_means_code = "zzz"
     root = ET.fromstring(to_ubl(invoice))
     assert root.find("cac:PaymentMeans/cbc:PaymentMeansCode", NS).text == "ZZZ"
+
+
+def test_invalid_country_code_is_rejected_in_ubl_and_cii():
+    invoice = inv()
+    invoice.seller.country = "ZZ"
+    try:
+        to_ubl(invoice)
+        assert False
+    except ValueError as exc:
+        assert "invalid country code" in str(exc)
+
+    from tassili.cii import to_cii
+    try:
+        to_cii(invoice)
+        assert False
+    except ValueError as exc:
+        assert "invalid country code" in str(exc)
+
+
+def test_country_and_currency_codes_are_normalized():
+    invoice = inv()
+    invoice.seller.country = "dz"
+    invoice.currency = "eur"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find(".//cac:AccountingSupplierParty/cac:Party/cac:PostalAddress/cac:Country/cbc:IdentificationCode", NS).text == "DZ"
+    assert root.find("cbc:DocumentCurrencyCode", NS).text == "EUR"
+
+
+def test_invalid_currency_code_is_rejected_in_ubl_and_cii():
+    invoice = inv()
+    invoice.currency = "XYZ"
+    try:
+        to_ubl(invoice)
+        assert False
+    except ValueError as exc:
+        assert "invalid currency code" in str(exc)
+
+    from tassili.cii import to_cii
+    try:
+        to_cii(invoice)
+        assert False
+    except ValueError as exc:
+        assert "invalid currency code" in str(exc)
