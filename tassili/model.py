@@ -16,6 +16,23 @@ def validate_vat_category(category: str) -> str:
         raise ValueError(f"invalid VAT category code: {category}")
     return value
 
+# UN/CEFACT 4461 D.16B payment means codes allowed by Peppol BIS Billing.
+VALID_PAYMENT_MEANS_CODES = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
+    "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27",
+    "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40",
+    "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53",
+    "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65", "66",
+    "67", "68", "69", "70", "74", "75", "76", "77", "78", "91", "92", "93", "94",
+    "95", "96", "97", "98", "ZZZ",
+}
+
+def validate_payment_means_code(code: str) -> str:
+    value = str(code).strip().upper()
+    if value not in VALID_PAYMENT_MEANS_CODES:
+        raise ValueError(f"invalid payment means code: {code}")
+    return value
+
 
 def money(x) -> Decimal:
     return Decimal(str(x)).quantize(TWO, rounding=ROUND_HALF_UP)
@@ -141,7 +158,7 @@ class Invoice:
             buyer_reference=d.get("buyer_reference"),
             order_reference=d.get("order_reference"),
             payment_iban=d.get("payment_iban"),
-            payment_means_code=d.get("payment_means_code"),
+            payment_means_code=(validate_payment_means_code(d["payment_means_code"]) if d.get("payment_means_code") is not None else None),
             payment_id=d.get("payment_id"),
             payment_bic=d.get("payment_bic"),
             payment_proprietary_id=d.get("payment_proprietary_id"),
