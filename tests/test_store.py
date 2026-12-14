@@ -174,3 +174,21 @@ def test_authentication_is_tenant_scoped_when_email_is_reused(tmp_path):
     assert store.authenticate_user(
         "same@example.test", "same-password", organization_id=first["id"]
     )["organization_id"] == first["id"]
+
+
+def test_document_cannot_reference_invoice_from_another_organization(tmp_path):
+    store = Store(str(tmp_path / "document-tenant.db"))
+    first = store.create_organization("First", "FR", "first@example.test")
+    second = store.create_organization("Second", "FR", "second@example.test")
+    invoice = store.create_invoice(
+        first["id"], {"number": "FIRST-1", "profile": "eu"}, "draft", "first@example.test"
+    )
+    try:
+        store.create_document(
+            second["id"], "invoice.xml", "application/xml", "invoice", b"XML",
+            "second@example.test", invoice_id=invoice["id"],
+        )
+        assert False, "cross-tenant invoice reference must be rejected"
+    except ValueError as exc:
+        assert str(exc) == "invoice not found in organization"
+    assert store.list_documents(second["id"]) == []
