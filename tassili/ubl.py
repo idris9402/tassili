@@ -241,6 +241,8 @@ def to_ubl(invoice):
     _amount(monetary, "PayableAmount", invoice.amount_due, currency)
 
     for index, line in enumerate(invoice.lines, 1):
+        if line.quantity <= 0:
+            raise ValueError("Peppol invoice line quantity must be greater than zero")
         line_node = _a(root, "CreditNoteLine" if credit else "InvoiceLine")
         _e(line_node, "ID", index)
         _e(
