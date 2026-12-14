@@ -97,14 +97,14 @@ def _allowance_charge(parent, ac, currency, include_tax_category):
         _e(node, "MultiplierFactorNumeric", f"{ac.percentage:.2f}")
         _amount(node, "BaseAmount", ac.base_amount, currency)
     reason = str(ac.reason or "").strip()
-    if ac.reason is not None and not reason:
-        raise ValueError("allowance/charge reason must not be empty")
-    if reason:
-        _e(node, "AllowanceChargeReason", reason)
+    if not reason:
+        raise ValueError("allowance/charge reason is required")
+    _e(node, "AllowanceChargeReason", reason)
     if include_tax_category:
         tax_category = _a(node, "TaxCategory")
         _e(tax_category, "ID", validate_vat_category(ac.vat_category))
-        _e(tax_category, "Percent", f"{ac.vat_rate:.2f}")
+        if ac.vat_category != "O":
+            _e(tax_category, "Percent", f"{ac.vat_rate:.2f}")
         tax_scheme = _a(tax_category, "TaxScheme")
         _e(tax_scheme, "ID", "VAT")
     return node
@@ -397,7 +397,8 @@ def to_ubl(invoice):
 
         tax_category = _a(item, "ClassifiedTaxCategory")
         _e(tax_category, "ID", validate_vat_category(line.vat_category))
-        _e(tax_category, "Percent", f"{line.vat_rate:.2f}")
+        if line.vat_category != "O":
+            _e(tax_category, "Percent", f"{line.vat_rate:.2f}")
         tax_scheme = _a(tax_category, "TaxScheme")
         _e(tax_scheme, "ID", "VAT")
 
