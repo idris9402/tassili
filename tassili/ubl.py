@@ -297,9 +297,11 @@ def to_ubl(invoice):
         if "AE" in categories and (not (invoice.seller.vat_id or invoice.seller.siren) or
                                    not (invoice.buyer.vat_id or invoice.buyer.siren)):
             raise ValueError("VAT category AE requires seller and buyer VAT or legal registration identifiers")
+        if "O" in categories and (invoice.seller.vat_id or invoice.buyer.vat_id):
+            raise ValueError("VAT category O must not contain seller or buyer VAT identifiers")
         if "K" in categories:
-            if not invoice.actual_delivery_date and not invoice.delivery_country:
-                raise ValueError("VAT category K requires an actual delivery date or delivery period")
+            if not invoice.actual_delivery_date:
+                raise ValueError("VAT category K requires an actual delivery date or invoicing period")
             if not invoice.delivery_country:
                 raise ValueError("VAT category K requires a delivery country")
     currency = validate_currency_code(invoice.currency)
