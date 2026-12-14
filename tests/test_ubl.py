@@ -548,6 +548,25 @@ def test_peppol_tax_currency_must_differ_from_document_currency():
         to_ubl(invoice)
 
 
+def test_peppol_direct_debit_requires_mandate_reference():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.payment_means_code = "59"
+    with pytest.raises(ValueError, match="mandate_reference"):
+        to_ubl(invoice)
+
+
+def test_peppol_direct_debit_emits_mandate_reference():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.payment_means_code = "59"
+    invoice.mandate_reference = "MANDATE-123"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find(".//cac:PaymentMandate/cbc:ID", NS).text == "MANDATE-123"
+
+
 def test_peppol_tax_currency_vat_amount_must_have_same_sign():
     invoice = inv()
     invoice.profile = "peppol"
