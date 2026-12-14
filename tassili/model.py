@@ -193,6 +193,8 @@ class Line:
     charges: List[AllowanceCharge] = None
 
     def __post_init__(self):
+        if not str(self.description).strip():
+            raise ValueError("line description must not be empty")
         self.allowances = list(self.allowances or [])
         self.charges = list(self.charges or [])
         if any(ac.charge_indicator for ac in self.allowances):
