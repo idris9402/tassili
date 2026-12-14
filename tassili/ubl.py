@@ -2,7 +2,7 @@
 from decimal import Decimal
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_payment_means_code, validate_vat_category
+from .model import validate_country_code, validate_currency_code, validate_payment_means_code, validate_vat_category
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -57,7 +57,7 @@ def _party(parent, name, party, require_endpoint=False):
     _e(address, "CityName", party.city)
     _e(address, "PostalZone", party.postcode)
     country = _a(address, "Country")
-    _e(country, "IdentificationCode", party.country.upper())
+    _e(country, "IdentificationCode", validate_country_code(party.country))
 
     if party.vat_id:
         tax = _a(p, "PartyTaxScheme")
@@ -109,7 +109,7 @@ def to_ubl(invoice):
     if invoice.note:
         _e(root, "Note", invoice.note)
 
-    _e(root, "DocumentCurrencyCode", invoice.currency)
+    _e(root, "DocumentCurrencyCode", validate_currency_code(invoice.currency))
 
     if invoice.buyer_reference:
         _e(root, "BuyerReference", invoice.buyer_reference)
@@ -184,12 +184,12 @@ def to_ubl(invoice):
         _e(payment_terms, "Note", invoice.payment_terms)
 
     tax_total = _a(root, "TaxTotal")
-    _amount(tax_total, "TaxAmount", invoice.total_vat, invoice.currency)
-
+    currency = validate_currency_code(invoice.currency)
+    _amount(tax_total, "TaxAmount", invoice.total_vat, currency)
     for (category, rate), values in invoice.vat_breakdown().items():
         subtotal = _a(tax_total, "TaxSubtotal")
-        _amount(subtotal, "TaxableAmount", values["base"], invoice.currency)
-        _amount(subtotal, "TaxAmount", values["tax"], invoice.currency)
+        _amount(subtotal, "TaxableAmount", values["base"], currency)
+        _amount(subtotal, "TaxAmount", values["tax"], currency)
         tax_category = _a(subtotal, "TaxCategory")
         _e(tax_category, "ID", validate_vat_category(category))
         _e(tax_category, "Percent", f"{rate:.2f}")
@@ -199,12 +199,12 @@ def to_ubl(invoice):
         _e(tax_scheme, "ID", "VAT")
 
     monetary = _a(root, "LegalMonetaryTotal")
-    _amount(monetary, "LineExtensionAmount", invoice.total_net, invoice.currency)
-    _amount(monetary, "TaxExclusiveAmount", invoice.total_net, invoice.currency)
-    _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, invoice.currency)
+    _amount(monetary, "LineExtensionAmount", invoice.total_net, currency)
+    _amount(monetary, "TaxExclusiveAmount", invoice.total_net, currency)
+    _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, currency)
     if invoice.prepaid_amount:
-        _amount(monetary, "PrepaidAmount", invoice.prepaid_amount, invoice.currency)
-    _amount(monetary, "PayableAmount", invoice.amount_due, invoice.currency)
+        _amount(monetary, "PrepaidAmount", invoice.prepaid_amount, currency)
+    _amount(monetary, "PayableAmount", invoice.amount_due, currency)
 
     for index, line in enumerate(invoice.lines, 1):
         line_node = _a(root, "CreditNoteLine" if credit else "InvoiceLine")
@@ -215,7 +215,7 @@ def to_ubl(invoice):
             line.quantity,
             unitCode=line.unit,
         )
-        _amount(line_node, "LineExtensionAmount", line.net, invoice.currency)
+        _amount(line_node, "LineExtensionAmount", line.net, currency)
 
         item = _a(line_node, "Item")
         _e(item, "Description", line.description)
@@ -228,6 +228,6 @@ def to_ubl(invoice):
         _e(tax_scheme, "ID", "VAT")
 
         price = _a(line_node, "Price")
-        _amount(price, "PriceAmount", line.unit_price, invoice.currency)
+        _amount(price, "PriceAmount", line.unit_price, currency)
 
     return tostring(root, encoding="utf-8", xml_declaration=True)
