@@ -266,6 +266,10 @@ def to_ubl(invoice):
     if payment_iban or invoice.payment_means_code or invoice.payment_id or payment_bic or payment_proprietary_id:
         payment = _a(root, "PaymentMeans")
         payment_code = validate_payment_means_code(invoice.payment_means_code or "58")
+        if peppol and invoice.seller.country == "DK":
+            allowed_dk = {"1", "10", "31", "42", "48", "49", "50", "58", "59", "93", "97"}
+            if payment_code not in allowed_dk:
+                raise ValueError("Danish suppliers may only use Peppol payment means codes 1, 10, 31, 42, 48, 49, 50, 58, 59, 93 or 97")
         _e(payment, "PaymentMeansCode", payment_code)
         if invoice.payment_id is not None:
             payment_id = str(invoice.payment_id).strip()
@@ -280,6 +284,22 @@ def to_ubl(invoice):
             raise ValueError(
                 "UBL payment means requires payment_iban or payment_proprietary_id"
             )
+        if peppol and invoice.seller.country == "DK" and payment_code in {"31", "42"} and not has_account_id:
+            raise ValueError("Danish payment means 31 or 42 requires a bank/registration account")
+        if peppol and invoice.seller.country == "DK" and payment_code == "50":
+            if not payment_id or not (payment_id.startswith(("01#", "04#", "15#"))):
+                raise ValueError("Danish payment means 50 requires PaymentID starting with 01#, 04# or 15#")
+            if not payment_proprietary_id or not payment_proprietary_id.isdigit() or len(payment_proprietary_id) not in {7, 8}:
+                raise ValueError("Danish payment means 50 requires a 7 or 8 digit Giro account")
+            if payment_id.startswith(("04#", "15#")) and len(payment_id) != 19:
+                raise ValueError("Danish payment means 50 with 04# or 15# requires a 16 digit instruction ID")
+        if peppol and invoice.seller.country == "DK" and payment_code == "93":
+            if not payment_id or not payment_id.startswith(("71#", "73#", "75#")):
+                raise ValueError("Danish payment means 93 requires PaymentID starting with 71#, 73# or 75#")
+            if not payment_proprietary_id or len(payment_proprietary_id) != 8:
+                raise ValueError("Danish payment means 93 requires an 8 character FIK account")
+            if payment_id.startswith(("71#", "75#")) and len(payment_id) not in {18, 19}:
+                raise ValueError("Danish payment means 93 with 71# or 75# requires a 15 or 16 digit instruction ID")
         if invoice.payment_bic and not has_account_id:
             raise ValueError(
                 "UBL payment means requires payment_iban or payment_proprietary_id"
