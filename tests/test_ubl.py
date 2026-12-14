@@ -472,6 +472,14 @@ def test_invalid_eas_scheme_is_rejected_in_ubl():
         to_ubl(invoice)
 
 
+def test_2026q4_eas_schemes_0219_and_0220_are_accepted():
+    invoice = inv()
+    for scheme in ("0219", "0220"):
+        invoice.seller.endpoint_scheme = scheme
+        root = ET.fromstring(to_ubl(invoice))
+        assert root.find("cac:AccountingSupplierParty/cac:Party/cbc:EndpointID", NS).attrib["schemeID"] == scheme
+
+
 def test_eas_scheme_is_normalized_to_uppercase_in_ubl():
     invoice = inv()
     invoice.seller.endpoint_scheme = "em"
