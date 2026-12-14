@@ -148,8 +148,21 @@ def to_cii(inv: Invoice) -> bytes:
         t = _el(st, "ram:ApplicableTradeTax")
         _el(t, "ram:CalculatedAmount", g["tax"])
         _el(t, "ram:TypeCode", "VAT")
-        if cat in EXEMPT_CATEGORIES and inv.exemption_text:
-            _el(t, "ram:ExemptionReason", inv.exemption_text)
+        if cat in EXEMPT_CATEGORIES:
+            reason = (inv.exemption_text or "").strip()
+            if not reason:
+                raise ValueError(f"VAT category {cat} requires an exemption reason")
+            expected = {
+                "AE": "Reverse charge",
+                "K": "Intra-community supply",
+                "G": "Export outside the EU",
+                "O": "Not subject to VAT",
+            }
+            if cat in expected and reason.casefold() != expected[cat].casefold():
+                raise ValueError(
+                    f"VAT category {cat} requires exemption reason '{expected[cat]}'"
+                )
+            _el(t, "ram:ExemptionReason", reason)
         _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
         _el(t, "ram:RateApplicablePercent", _rate(rate))
