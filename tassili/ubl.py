@@ -304,7 +304,9 @@ def to_ubl(invoice):
         _amount(subtotal, "TaxAmount", values["tax"], currency)
         tax_category = _a(subtotal, "TaxCategory")
         _e(tax_category, "ID", validate_vat_category(category))
-        _e(tax_category, "Percent", f"{rate:.2f}")
+        # Peppol BR-O-05/06/07: category O must not carry a VAT rate.
+        if category != "O":
+            _e(tax_category, "Percent", f"{rate:.2f}")
         if category in EXEMPT_CATEGORIES:
             reason = (invoice.exemption_text or "").strip()
             if not reason:
