@@ -179,6 +179,7 @@ class Invoice:
     payment_iban: Optional[str] = None
     payment_means_code: Optional[str] = None
     payment_id: Optional[str] = None
+    mandate_reference: Optional[str] = None
     payment_bic: Optional[str] = None
     payment_proprietary_id: Optional[str] = None  # BT-84 when no IBAN is used
     payment_terms: Optional[str] = None
@@ -257,6 +258,7 @@ class Invoice:
             payment_iban=d.get("payment_iban"),
             payment_means_code=(validate_payment_means_code(d["payment_means_code"]) if d.get("payment_means_code") is not None else None),
             payment_id=d.get("payment_id"),
+            mandate_reference=d.get("mandate_reference"),
             payment_bic=d.get("payment_bic"),
             payment_proprietary_id=d.get("payment_proprietary_id"),
             payment_terms=d.get("payment_terms"),
