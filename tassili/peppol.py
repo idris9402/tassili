@@ -135,7 +135,7 @@ def build_sbdh(document: bytes, route: PeppolRoute, instance_identifier: str | N
     if not document:
         raise ValueError("document is required")
     country = (country_c1 or "").strip().upper()
-    if not re.fullmatch(r"[A-Z0-9]{2}", country):
+    if not re.fullmatch(r"[A-Z]{2}", country):
         raise ValueError(
             "country_c1 must be a 2-character ISO 3166-1 alpha-2 code such as 'FR' "
             "(mandatory in every Peppol envelope)"
