@@ -54,3 +54,11 @@ def test_peppol_cii_omits_vat_rate_for_category_o():
     ns = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
     rates = root.findall(".//ram:ApplicableTradeTax/ram:RateApplicablePercent", ns)
     assert rates == []
+
+
+def test_swedish_peppol_vat_format_is_enforced_in_cii():
+    from tassili.model import validate_swedish_vat_id
+    assert validate_swedish_vat_id("SE556016068001") == "SE556016068001"
+    import pytest
+    with pytest.raises(ValueError):
+        validate_swedish_vat_id("SE5560160680")
