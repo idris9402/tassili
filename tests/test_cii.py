@@ -86,3 +86,25 @@ def test_swedish_f_skatt_registration_is_serialized_in_cii():
     import pytest
     with pytest.raises(ValueError):
         to_cii(inv)
+
+
+def test_danish_unspsc_version_is_enforced_in_cii():
+    from datetime import date
+    from decimal import Decimal
+    from tassili.model import Invoice, Line, Party
+    from tassili.cii import to_cii
+    seller = Party(name="Seller", country="DK", siren="12345678",
+                   endpoint_id="12345678", endpoint_scheme="0184")
+    buyer = Party(name="Buyer", country="DK", siren="87654321",
+                  endpoint_id="87654321", endpoint_scheme="0184")
+    line = Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"),
+                item_classification_code="44121701", item_classification_scheme="TST",
+                item_classification_version="26.08.01")
+    inv = Invoice(number="DK-CII", issue_date=date(2026, 12, 15), seller=seller, buyer=buyer,
+                  lines=[line], buyer_reference="REF", profile="peppol")
+    xml = to_cii(inv).decode("utf-8")
+    assert 'listID="TST" listVersionID="26.08.01"' in xml
+    line.item_classification_version = "20.06.01"
+    import pytest
+    with pytest.raises(ValueError):
+        to_cii(inv)
