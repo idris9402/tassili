@@ -850,3 +850,30 @@ def test_whitespace_only_payment_fields_are_rejected(field):
     setattr(invoice, field, "   ")
     with pytest.raises(ValueError, match=f"{field} must not be empty"):
         to_ubl(invoice)
+
+
+def test_whitespace_only_party_identifiers_are_rejected():
+    invoice = inv()
+    invoice.seller.vat_id = "   "
+    with pytest.raises(ValueError, match="vat_id must not be empty"):
+        to_ubl(invoice)
+
+    invoice = inv()
+    invoice.seller.siren = "   "
+    with pytest.raises(ValueError, match="siren must not be empty"):
+        to_ubl(invoice)
+
+
+def test_whitespace_only_allowance_charge_reason_is_rejected():
+    invoice = inv()
+    invoice.allowances = [AllowanceCharge(amount=10, charge_indicator=False, reason="   ")]
+    with pytest.raises(ValueError, match="allowance/charge reason must not be empty"):
+        to_ubl(invoice)
+
+
+def test_whitespace_only_mandate_reference_is_rejected():
+    invoice = inv()
+    invoice.payment_means_code = "59"
+    invoice.mandate_reference = "   "
+    with pytest.raises(ValueError, match="mandate_reference must not be empty"):
+        to_ubl(invoice)
