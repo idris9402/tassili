@@ -52,8 +52,9 @@ def _party(parent, name, party, require_endpoint=False):
 
     if not str(party.name).strip():
         raise ValueError(f"{name} party name must not be empty")
+    party_name_text = str(party.name).strip()
     party_name = _a(p, "PartyName")
-    _e(party_name, "Name", party.name)
+    _e(party_name, "Name", party_name_text)
 
     address = _a(p, "PostalAddress")
     party_address = str(party.address).strip()
@@ -68,16 +69,22 @@ def _party(parent, name, party, require_endpoint=False):
     country = _a(address, "Country")
     _e(country, "IdentificationCode", validate_country_code(party.country))
 
-    if party.vat_id:
+    party_vat_id = str(party.vat_id or "").strip()
+    if party.vat_id is not None and not party_vat_id:
+        raise ValueError(f"{name} vat_id must not be empty")
+    if party_vat_id:
         tax = _a(p, "PartyTaxScheme")
-        _e(tax, "CompanyID", party.vat_id)
+        _e(tax, "CompanyID", party_vat_id)
         scheme = _a(tax, "TaxScheme")
         _e(scheme, "ID", "VAT")
 
     legal = _a(p, "PartyLegalEntity")
-    _e(legal, "RegistrationName", party.name)
-    if party.siren:
-        _e(legal, "CompanyID", party.siren)
+    _e(legal, "RegistrationName", party_name_text)
+    party_siren = str(party.siren or "").strip()
+    if party.siren is not None and not party_siren:
+        raise ValueError(f"{name} siren must not be empty")
+    if party_siren:
+        _e(legal, "CompanyID", party_siren)
 
     return aggregate
 
@@ -89,8 +96,11 @@ def _allowance_charge(parent, ac, currency, include_tax_category):
     if ac.percentage is not None:
         _e(node, "MultiplierFactorNumeric", f"{ac.percentage:.2f}")
         _amount(node, "BaseAmount", ac.base_amount, currency)
-    if ac.reason:
-        _e(node, "AllowanceChargeReason", ac.reason)
+    reason = str(ac.reason or "").strip()
+    if ac.reason is not None and not reason:
+        raise ValueError("allowance/charge reason must not be empty")
+    if reason:
+        _e(node, "AllowanceChargeReason", reason)
     if include_tax_category:
         tax_category = _a(node, "TaxCategory")
         _e(tax_category, "ID", validate_vat_category(ac.vat_category))
@@ -140,7 +150,7 @@ def to_ubl(invoice):
     if peppol:
         _e(root, "ProfileID", PEPPOL_PROFILE_ID)
 
-    _e(root, "ID", invoice.number)
+    _e(root, "ID", str(invoice.number).strip())
     _e(root, "IssueDate", invoice.issue_date.isoformat())
 
     # UBL 2.1 Invoice/CreditNote use a strict xsd:sequence.
@@ -259,9 +269,12 @@ def to_ubl(invoice):
                 _e(branch, "ID", payment_bic)
 
         # UBL PaymentMeansType places PaymentMandate after PayeeFinancialAccount.
-        if invoice.payment_means_code in {"49", "59"} and invoice.mandate_reference:
+        mandate_reference = str(invoice.mandate_reference or "").strip()
+        if invoice.mandate_reference is not None and not mandate_reference:
+            raise ValueError("mandate_reference must not be empty")
+        if invoice.payment_means_code in {"49", "59"} and mandate_reference:
             mandate = _a(payment, "PaymentMandate")
-            _e(mandate, "ID", invoice.mandate_reference)
+            _e(mandate, "ID", mandate_reference)
 
     if invoice.payment_terms is not None:
         payment_terms_text = str(invoice.payment_terms).strip()
