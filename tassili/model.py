@@ -79,10 +79,11 @@ def validate_eas_endpoint(endpoint_id: str, scheme: str) -> str:
         if not value.isdigit() or len(value) != 13:
             raise ValueError("invalid GLN for EAS scheme 0088")
         total = 0
-        for index, digit in enumerate(reversed(value)):
+        for index, digit in enumerate(reversed(value[:-1])):
             n = int(digit)
             total += n * (3 if index % 2 == 0 else 1)
-        if total % 10 != 0:
+        check_digit = (10 - total % 10) % 10
+        if check_digit != int(value[-1]):
             raise ValueError("invalid GLN for EAS scheme 0088")
     return value
 
