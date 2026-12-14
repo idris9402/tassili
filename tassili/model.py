@@ -185,6 +185,8 @@ class Line:
     unit_price: Decimal
     vat_rate: Decimal = Decimal("20")
     unit: str = "C62"
+    price_base_quantity: Optional[Decimal] = None
+    price_base_unit: Optional[str] = None
     vat_category: str = "S"
     allowances: List[AllowanceCharge] = None
     charges: List[AllowanceCharge] = None
@@ -196,6 +198,14 @@ class Line:
             raise ValueError("line allowances must have charge_indicator=false")
         if any(not ac.charge_indicator for ac in self.charges):
             raise ValueError("line charges must have charge_indicator=true")
+        if self.price_base_quantity is not None:
+            self.price_base_quantity = Decimal(self.price_base_quantity)
+            if self.price_base_quantity <= 0:
+                raise ValueError("price_base_quantity must be greater than zero")
+            if self.price_base_unit is not None and self.price_base_unit != self.unit:
+                raise ValueError("price_base_unit must match unit")
+            if self.price_base_unit is None:
+                self.price_base_unit = self.unit
 
     @property
     def net(self) -> Decimal:
@@ -294,6 +304,8 @@ class Invoice:
                 unit_price=Decimal(str(l["unit_price"])),
                 vat_rate=Decimal(str(l.get("vat_rate", 20))),
                 unit=l.get("unit", "C62"),
+                price_base_quantity=(Decimal(str(l["price_base_quantity"])) if l.get("price_base_quantity") is not None else None),
+                price_base_unit=l.get("price_base_unit"),
                 vat_category=validate_vat_category(l.get("vat_category", "S")),
                 allowances=[AllowanceCharge(**ac) for ac in l.get("allowances", [])],
                 charges=[AllowanceCharge(**ac) for ac in l.get("charges", [])],
