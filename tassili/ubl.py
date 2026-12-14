@@ -206,11 +206,29 @@ def to_ubl(invoice):
                 "G": "Export outside the EU",
                 "O": "Not subject to VAT",
             }
-            if category in expected and reason.casefold() != expected[category].casefold():
-                raise ValueError(
-                    f"VAT category {category} requires exemption reason '{expected[category]}'"
-                )
-            _e(tax_category, "TaxExemptionReason", reason)
+            vat_ex_codes = {
+                "VATEX-EU-G": "G",
+                "VATEX-EU-O": "O",
+                "VATEX-EU-IC": "K",
+                "VATEX-EU-AE": "AE",
+                "VATEX-EU-D": "E",
+                "VATEX-EU-F": "E",
+                "VATEX-EU-I": "E",
+                "VATEX-EU-J": "E",
+            }
+            reason_code = reason.upper()
+            if reason_code in vat_ex_codes:
+                if vat_ex_codes[reason_code] != category:
+                    raise ValueError(
+                        f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason_code]}"
+                    )
+                _e(tax_category, "TaxExemptionReasonCode", reason_code)
+            else:
+                if category in expected and reason.casefold() != expected[category].casefold():
+                    raise ValueError(
+                        f"VAT category {category} requires exemption reason '{expected[category]}'"
+                    )
+                _e(tax_category, "TaxExemptionReason", reason)
         tax_scheme = _a(tax_category, "TaxScheme")
         _e(tax_scheme, "ID", "VAT")
 
