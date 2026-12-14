@@ -865,10 +865,8 @@ def test_whitespace_only_party_identifiers_are_rejected():
 
 
 def test_whitespace_only_allowance_charge_reason_is_rejected():
-    invoice = inv()
-    invoice.allowances = [AllowanceCharge(amount=10, charge_indicator=False, reason="   ")]
-    with pytest.raises(ValueError, match="allowance/charge reason must not be empty"):
-        to_ubl(invoice)
+    with pytest.raises(ValueError, match="allowance/charge reason is required"):
+        AllowanceCharge(amount=10, charge_indicator=False, reason="   ")
 
 
 def test_whitespace_only_mandate_reference_is_rejected():
