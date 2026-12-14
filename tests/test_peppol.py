@@ -176,3 +176,17 @@ def test_smp_endpoint_metadata_parses_activation_expiration_and_signature():
     assert endpoint.service_expiration_date == "2027-01-01T00:00:00Z"
     assert endpoint.certificate == "PEM-CERT"
     assert endpoint_is_active(endpoint, datetime(2026, 12, 14, tzinfo=timezone.utc))
+
+
+def test_peppol_0208_endpoint_validates_belgian_enterprise_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("0123456749", "0208") == "0123456749"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("2123456749", "0208")
+
+
+def test_peppol_0217_endpoint_requires_12_digits():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("123456789012", "0217") == "123456789012"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("12345678901", "0217")
