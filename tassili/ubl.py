@@ -147,8 +147,11 @@ def to_ubl(invoice):
 
     _e(root, "CreditNoteTypeCode" if credit else "InvoiceTypeCode", invoice.type_code)
 
-    if invoice.note:
-        _e(root, "Note", invoice.note)
+    if invoice.note is not None:
+        note = str(invoice.note).strip()
+        if not note:
+            raise ValueError("invoice note must not be empty")
+        _e(root, "Note", note)
 
     document_currency = validate_currency_code(invoice.currency)
     _e(root, "DocumentCurrencyCode", document_currency)
