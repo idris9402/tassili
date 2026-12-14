@@ -220,12 +220,8 @@ def to_ubl(invoice):
             if not payment_id:
                 raise ValueError("payment_id must not be empty")
             _e(payment, "PaymentID", payment_id)
-        if invoice.payment_means_code in {"49", "59"}:
-            if invoice.mandate_reference:
-                mandate = _a(payment, "PaymentMandate")
-                _e(mandate, "ID", invoice.mandate_reference)
-            elif peppol:
-                raise ValueError("mandate_reference is required for direct debit")
+        if invoice.payment_means_code in {"49", "59"} and not invoice.mandate_reference and peppol:
+            raise ValueError("mandate_reference is required for direct debit")
 
         has_account_id = bool(invoice.payment_iban or invoice.payment_proprietary_id)
         if payment_code in {"30", "58"} and not has_account_id:
@@ -246,6 +242,11 @@ def to_ubl(invoice):
             if invoice.payment_bic:
                 branch = _a(account, "FinancialInstitutionBranch")
                 _e(branch, "ID", invoice.payment_bic)
+
+        # UBL PaymentMeansType places PaymentMandate after PayeeFinancialAccount.
+        if invoice.payment_means_code in {"49", "59"} and invoice.mandate_reference:
+            mandate = _a(payment, "PaymentMandate")
+            _e(mandate, "ID", invoice.mandate_reference)
 
     if invoice.payment_terms is not None:
         payment_terms_text = str(invoice.payment_terms).strip()
