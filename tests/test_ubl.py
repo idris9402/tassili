@@ -539,6 +539,26 @@ def test_peppol_credit_note_type_396_uses_creditnote_root():
     assert root.find("cbc:CreditNoteTypeCode", NS).text == "396"
 
 
+def test_peppol_type_326_requires_german_parties():
+    invoice = inv()
+    invoice.type_code = "326"
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    with pytest.raises(ValueError, match="German"):
+        to_ubl(invoice)
+
+
+def test_peppol_type_384_allows_slovak_parties():
+    invoice = inv()
+    invoice.type_code = "384"
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.seller.country = "SK"
+    invoice.buyer.country = "SK"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find("cbc:InvoiceTypeCode", NS).text == "384"
+
+
 def test_invalid_peppol_type_code_is_rejected():
     invoice = inv()
     invoice.type_code = "999"
