@@ -161,15 +161,24 @@ def to_ubl(invoice):
             raise ValueError("TaxCurrencyCode must differ from DocumentCurrencyCode")
         _e(root, "TaxCurrencyCode", tax_currency)
 
-    if invoice.buyer_reference:
-        _e(root, "BuyerReference", invoice.buyer_reference)
-    if invoice.order_reference:
+    if invoice.buyer_reference is not None:
+        buyer_reference = str(invoice.buyer_reference).strip()
+        if not buyer_reference:
+            raise ValueError("buyer_reference must not be empty")
+        _e(root, "BuyerReference", buyer_reference)
+    if invoice.order_reference is not None:
+        order_reference = str(invoice.order_reference).strip()
+        if not order_reference:
+            raise ValueError("order_reference must not be empty")
         order = _a(root, "OrderReference")
-        _e(order, "ID", invoice.order_reference)
-    if invoice.preceding_invoice:
+        _e(order, "ID", order_reference)
+    if invoice.preceding_invoice is not None:
+        preceding_invoice = str(invoice.preceding_invoice).strip()
+        if not preceding_invoice:
+            raise ValueError("preceding_invoice must not be empty")
         billing = _a(root, "BillingReference")
         ref = _a(billing, "InvoiceDocumentReference")
-        _e(ref, "ID", invoice.preceding_invoice)
+        _e(ref, "ID", preceding_invoice)
         if invoice.preceding_invoice_date:
             _e(ref, "IssueDate", invoice.preceding_invoice_date.isoformat())
 
@@ -206,8 +215,11 @@ def to_ubl(invoice):
         payment = _a(root, "PaymentMeans")
         payment_code = validate_payment_means_code(invoice.payment_means_code or "58")
         _e(payment, "PaymentMeansCode", payment_code)
-        if invoice.payment_id:
-            _e(payment, "PaymentID", invoice.payment_id)
+        if invoice.payment_id is not None:
+            payment_id = str(invoice.payment_id).strip()
+            if not payment_id:
+                raise ValueError("payment_id must not be empty")
+            _e(payment, "PaymentID", payment_id)
         if invoice.payment_means_code in {"49", "59"}:
             if invoice.mandate_reference:
                 mandate = _a(payment, "PaymentMandate")
@@ -235,9 +247,12 @@ def to_ubl(invoice):
                 branch = _a(account, "FinancialInstitutionBranch")
                 _e(branch, "ID", invoice.payment_bic)
 
-    if invoice.payment_terms:
+    if invoice.payment_terms is not None:
+        payment_terms_text = str(invoice.payment_terms).strip()
+        if not payment_terms_text:
+            raise ValueError("payment_terms must not be empty")
         payment_terms = _a(root, "PaymentTerms")
-        _e(payment_terms, "Note", invoice.payment_terms)
+        _e(payment_terms, "Note", payment_terms_text)
 
     currency = validate_currency_code(invoice.currency)
     for ac in invoice.allowances:
