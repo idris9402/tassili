@@ -62,6 +62,19 @@ def validate_country_code(code: str) -> str:
         raise ValueError(f"invalid country code: {code}")
     return value
 
+
+def validate_peppol_vat_id(vat_id: str) -> str:
+    """Validate the country prefix required by EN 16931/Peppol VAT identifiers."""
+    value = str(vat_id).strip().upper()
+    if len(value) < 3 or not value[:2].isalpha():
+        raise ValueError("VAT identifier must start with a country prefix")
+    prefix = value[:2]
+    if prefix == "EL":
+        return value
+    if prefix not in VALID_COUNTRY_CODES:
+        raise ValueError("VAT identifier has an invalid country prefix")
+    return value
+
 # Peppol CEF Electronic Address Scheme (EAS) codelist.
 VALID_EAS_SCHEMES = {
     "0002", "0007", "0009", "0037", "0060", "0088", "0096", "0097", "0106",
