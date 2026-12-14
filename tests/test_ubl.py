@@ -559,6 +559,17 @@ def test_peppol_type_384_allows_slovak_parties():
     assert root.find("cbc:InvoiceTypeCode", NS).text == "384"
 
 
+def test_ubl_does_not_emit_empty_party_address_elements():
+    invoice = inv()
+    invoice.seller.address = ""
+    invoice.seller.city = ""
+    invoice.seller.postcode = ""
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find(".//cac:AccountingSupplierParty/cac:Party/cac:PostalAddress/cbc:StreetName", NS) is None
+    assert root.find(".//cac:AccountingSupplierParty/cac:Party/cac:PostalAddress/cbc:CityName", NS) is None
+    assert root.find(".//cac:AccountingSupplierParty/cac:Party/cac:PostalAddress/cbc:PostalZone", NS) is None
+
+
 def test_invalid_peppol_type_code_is_rejected():
     invoice = inv()
     invoice.type_code = "999"
