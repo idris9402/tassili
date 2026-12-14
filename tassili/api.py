@@ -114,9 +114,21 @@ app = FastAPI(
 
 @app.middleware("http")
 async def enforce_body_limit(request: Request, call_next):
+    from starlette.responses import PlainTextResponse
+
+    # Content-Length is only an early rejection. For chunked requests it is
+    # absent, so inspect the actual decoded body before handing it to FastAPI.
     content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > MAX_BODY_SIZE:
-        from starlette.responses import PlainTextResponse
+    if content_length:
+        try:
+            declared = int(content_length)
+        except ValueError:
+            return PlainTextResponse("Invalid Content-Length", status_code=400)
+        if declared < 0 or declared > MAX_BODY_SIZE:
+            return PlainTextResponse("Request body too large", status_code=413)
+
+    body = await request.body()
+    if len(body) > MAX_BODY_SIZE:
         return PlainTextResponse("Request body too large", status_code=413)
     return await call_next(request)
 
