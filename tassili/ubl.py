@@ -50,13 +50,18 @@ def _party(parent, name, party, require_endpoint=False):
             party_endpoint_id = validate_eas_endpoint(party.endpoint_id, party.endpoint_scheme)
         _e(p, "EndpointID", party_endpoint_id if party.endpoint_scheme else party.endpoint_id, **attrs)
 
+    if not str(party.name).strip():
+        raise ValueError(f"{name} party name must not be empty")
     party_name = _a(p, "PartyName")
     _e(party_name, "Name", party.name)
 
     address = _a(p, "PostalAddress")
-    _e(address, "StreetName", party.address)
-    _e(address, "CityName", party.city)
-    _e(address, "PostalZone", party.postcode)
+    if party.address:
+        _e(address, "StreetName", party.address)
+    if party.city:
+        _e(address, "CityName", party.city)
+    if party.postcode:
+        _e(address, "PostalZone", party.postcode)
     country = _a(address, "Country")
     _e(country, "IdentificationCode", validate_country_code(party.country))
 
