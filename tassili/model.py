@@ -180,6 +180,13 @@ class AllowanceCharge:
         if self.vat_rate < 0:
             raise ValueError("allowance/charge vat_rate must not be negative")
         self.vat_category = validate_vat_category(self.vat_category)
+        if self.vat_category == "S" and self.vat_rate <= 0:
+            raise ValueError("VAT category S must have a positive VAT rate")
+        if self.vat_category in {"E", "G", "K", "AE", "L", "M", "Z", "O"} and self.vat_rate != 0:
+            raise ValueError(f"VAT category {self.vat_category} must have a zero VAT rate")
+        if self.reason is None or not str(self.reason).strip():
+            raise ValueError("allowance/charge reason is required")
+        self.reason = str(self.reason).strip()
 
     @property
     def signed_amount(self):
