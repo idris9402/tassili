@@ -503,6 +503,24 @@ def test_reverse_charge_requires_exact_reason_in_ubl():
         to_ubl(invoice)
 
 
+def test_peppol_credit_note_type_396_uses_creditnote_root():
+    invoice = inv()
+    invoice.type_code = "396"
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.tag.endswith("CreditNote")
+    assert root.find("cbc:CreditNoteTypeCode", NS).text == "396"
+
+
+def test_invalid_peppol_type_code_is_rejected():
+    invoice = inv()
+    invoice.type_code = "999"
+    invoice.profile = "peppol"
+    with pytest.raises(ValueError, match="invalid Peppol invoice type code"):
+        to_ubl(invoice)
+
+
 def test_invalid_eas_scheme_is_rejected_in_ubl():
     invoice = inv()
     invoice.seller.endpoint_scheme = "9999"
