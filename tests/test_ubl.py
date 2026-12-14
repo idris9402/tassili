@@ -1095,3 +1095,27 @@ def test_swedish_domestic_standard_vat_rates_are_restricted():
     with pytest.raises(ValueError):
         from tassili.ubl import to_ubl
         to_ubl(bad)
+
+
+def test_swedish_f_skatt_registration_text_is_enforced():
+    from datetime import date
+    from decimal import Decimal
+    import pytest
+    from tassili.model import Invoice, Line, Party
+    from tassili.ubl import to_ubl
+    seller = Party(name="Seller", country="SE", vat_id="SE556016068001",
+                   siren="5560160680", tax_registration_identifier="Godkänd för F-skatt",
+                   endpoint_id="5560160680", endpoint_scheme="0007")
+    buyer = Party(name="Buyer", country="SE", vat_id="SE556016068001",
+                  endpoint_id="5560160680", endpoint_scheme="0007")
+    inv = Invoice(number="F-SKATT", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
+                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"))],
+                  buyer_reference="REF", profile="peppol")
+    xml = to_ubl(inv)
+    assert "Godkänd för F-skatt" in xml
+    bad = Party(name="Seller", country="SE", vat_id="SE556016068001",
+                siren="5560160680", tax_registration_identifier="Wrong",
+                endpoint_id="5560160680", endpoint_scheme="0007")
+    inv.seller = bad
+    with pytest.raises(ValueError):
+        to_ubl(inv)
