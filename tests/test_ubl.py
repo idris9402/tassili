@@ -568,6 +568,14 @@ def test_peppol_direct_debit_emits_mandate_reference():
     assert root.find(".//cac:PaymentMandate/cbc:ID", NS).text == "MANDATE-123"
 
 
+def test_peppol_price_base_quantity_drives_r120_line_amount():
+    invoice = inv()
+    invoice.lines[0].price_base_quantity = 10
+    root = ET.fromstring(to_ubl(invoice))
+    amount = root.find("./cac:InvoiceLine/cbc:LineExtensionAmount", NS)
+    assert amount.text == "20.00"
+
+
 def test_peppol_price_base_quantity_is_emitted_and_validated():
     invoice = inv()
     invoice.lines[0].price_base_quantity = 10
