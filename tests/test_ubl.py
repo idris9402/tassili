@@ -1070,3 +1070,13 @@ def test_line_net_rounds_base_calculation_before_adjustments():
     )
     # 3 * 0.333 = 0.999 -> 1.00, then +0.02 - 0.01 = 1.01.
     assert line.net == Decimal("1.01")
+
+
+def test_swedish_peppol_vat_format_is_enforced():
+    from tassili.model import validate_swedish_vat_id
+    assert validate_swedish_vat_id("SE556016068001") == "SE556016068001"
+    import pytest
+    with pytest.raises(ValueError):
+        validate_swedish_vat_id("SE5560160680")
+    with pytest.raises(ValueError):
+        validate_swedish_vat_id("SE5560160680AB")
