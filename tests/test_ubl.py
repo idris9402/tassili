@@ -265,3 +265,58 @@ def test_ubl_proprietary_payment_account_is_serialized():
     account = root.find("cac:PaymentMeans/cac:PayeeFinancialAccount", NS)
     assert account is not None
     assert account.find("cbc:ID", NS).text == "ACC-123"
+
+def test_ubl_delivery_address_mapping():
+    invoice = inv()
+    invoice.delivery_address = "10 Delivery Street"
+    invoice.delivery_postcode = "10001"
+    invoice.delivery_city = "Paris"
+    invoice.delivery_country = "FR"
+    root = ET.fromstring(to_ubl(invoice))
+    address = root.find("cac:Delivery/cac:DeliveryLocation/cac:Address", NS)
+    assert address is not None
+    assert address.find("cbc:StreetName", NS).text == "10 Delivery Street"
+    assert address.find("cbc:PostalZone", NS).text == "10001"
+    assert address.find("cbc:CityName", NS).text == "Paris"
+    assert address.find("cac:Country/cbc:IdentificationCode", NS).text == "FR"
+
+
+def test_ubl_delivery_address_requires_country():
+    invoice = inv()
+    invoice.delivery_address = "10 Delivery Street"
+    try:
+        to_ubl(invoice)
+        assert False
+    except ValueError as exc:
+        assert "delivery_country" in str(exc)
+
+
+def test_cii_delivery_address_mapping():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.delivery_address = "10 Delivery Street"
+    invoice.delivery_postcode = "10001"
+    invoice.delivery_city = "Paris"
+    invoice.delivery_country = "FR"
+    root = ET.fromstring(to_cii(invoice))
+    ram = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
+    address = root.find(
+        ".//ram:ApplicableHeaderTradeDelivery/ram:ShipToTradeParty/ram:PostalTradeAddress",
+        ram,
+    )
+    assert address is not None
+    assert address.find("ram:LineOne", ram).text == "10 Delivery Street"
+    assert address.find("ram:PostcodeCode", ram).text == "10001"
+    assert address.find("ram:CityName", ram).text == "Paris"
+    assert address.find("ram:CountryID", ram).text == "FR"
+
+
+def test_cii_delivery_address_requires_country():
+    from tassili.cii import to_cii
+    invoice = inv()
+    invoice.delivery_address = "10 Delivery Street"
+    try:
+        to_cii(invoice)
+        assert False
+    except ValueError as exc:
+        assert "delivery_country" in str(exc)

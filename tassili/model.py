@@ -67,7 +67,10 @@ class Invoice:
     vat_exemption_reason: Optional[str] = None        # BT-120, falls back to note
     operation_category: Optional[str] = None          # French reform: S (services), G (goods), M (mixed)
     vat_on_debits: Optional[bool] = None              # French reform: option for VAT on debits
-    delivery_address: Optional[str] = None            # Required when different from billing address
+    delivery_address: Optional[str] = None            # BT-75: delivery address line 1
+    delivery_postcode: Optional[str] = None           # BT-78: delivery post code
+    delivery_city: Optional[str] = None               # BT-77: delivery city
+    delivery_country: Optional[str] = None            # BT-80: ISO 3166-1 alpha-2 country code
 
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
@@ -143,6 +146,9 @@ class Invoice:
             operation_category=d.get("operation_category"),
             vat_on_debits=d.get("vat_on_debits"),
             delivery_address=d.get("delivery_address"),
+            delivery_postcode=d.get("delivery_postcode"),
+            delivery_city=d.get("delivery_city"),
+            delivery_country=d.get("delivery_country"),
         )
 
     @classmethod

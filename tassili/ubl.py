@@ -124,6 +124,32 @@ def to_ubl(invoice):
     _party(root, "AccountingSupplierParty", invoice.seller, require_endpoint=peppol)
     _party(root, "AccountingCustomerParty", invoice.buyer, require_endpoint=peppol)
 
+    if any(
+        value is not None
+        for value in (
+            invoice.delivery_address,
+            invoice.delivery_postcode,
+            invoice.delivery_city,
+            invoice.delivery_country,
+        )
+    ):
+        if not invoice.delivery_country:
+            raise ValueError("delivery address requires delivery_country")
+        country_code = invoice.delivery_country.strip().upper()
+        if len(country_code) != 2 or not country_code.isalpha():
+            raise ValueError("delivery_country must be an ISO 3166-1 alpha-2 code")
+        delivery = _a(root, "Delivery")
+        location = _a(delivery, "DeliveryLocation")
+        address = _a(location, "Address")
+        if invoice.delivery_address:
+            _e(address, "StreetName", invoice.delivery_address)
+        if invoice.delivery_city:
+            _e(address, "CityName", invoice.delivery_city)
+        if invoice.delivery_postcode:
+            _e(address, "PostalZone", invoice.delivery_postcode)
+        country = _a(address, "Country")
+        _e(country, "IdentificationCode", country_code)
+
     if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id or invoice.payment_bic or invoice.payment_proprietary_id:
         payment = _a(root, "PaymentMeans")
         _e(payment, "PaymentMeansCode", invoice.payment_means_code or "58")
