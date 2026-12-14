@@ -539,6 +539,24 @@ def test_peppol_credit_note_type_396_uses_creditnote_root():
     assert root.find("cbc:CreditNoteTypeCode", NS).text == "396"
 
 
+def test_peppol_tax_currency_must_differ_from_document_currency():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.tax_currency = "EUR"
+    with pytest.raises(ValueError, match="TaxCurrencyCode"):
+        to_ubl(invoice)
+
+
+def test_peppol_tax_currency_is_emitted_when_different():
+    invoice = inv()
+    invoice.profile = "peppol"
+    invoice.buyer_reference = "BR-1"
+    invoice.tax_currency = "USD"
+    root = ET.fromstring(to_ubl(invoice))
+    assert root.find("cbc:TaxCurrencyCode", NS).text == "USD"
+
+
 def test_peppol_type_326_requires_german_parties():
     invoice = inv()
     invoice.type_code = "326"
