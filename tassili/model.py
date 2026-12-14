@@ -140,18 +140,16 @@ def validate_peppol_scheme_identifier(identifier: str, scheme: str) -> str:
         value = value[2:] if value.upper().startswith("DK") else value
         if not value.isdigit() or len(value) != 8:
             raise ValueError("invalid Danish CVR number for scheme 0184")
-    elif scheme_value == "0184":
-        if not value.isdigit() or len(value) != 8:
-            raise ValueError("invalid Danish CVR number for scheme 0184")
-    elif scheme_value == "0192":
-        if not value.isdigit() or len(value) != 9:
-            raise ValueError("invalid Norwegian organization number for scheme 0192")
-        weights = (3, 2, 7, 6, 5, 4, 3, 2)
-        total = sum(int(d) * w for d, w in zip(value[:8], weights))
-        remainder = 11 - total % 11
-        if remainder in (10, 11) or remainder != int(value[8]):
-            raise ValueError("invalid Norwegian organization number for scheme 0192")
     elif scheme_value == "0007":
+        if not value.isdigit() or len(value) != 10:
+            raise ValueError("invalid Swedish organization number for scheme 0007")
+        total = 0
+        for index, digit in enumerate(value[:-1]):
+            n = int(digit) * (2 if index % 2 == 0 else 1)
+            total += n // 10 + n % 10
+        check = (10 - total % 10) % 10
+        if check != int(value[-1]):
+            raise ValueError("invalid Swedish organization number for scheme 0007")
         if not value.isdigit() or len(value) != 10:
             raise ValueError("invalid Swedish organization number for scheme 0007")
         total = 0
@@ -504,3 +502,9 @@ class Invoice:
     def from_json(cls, path: str) -> "Invoice":
         with open(path, encoding="utf-8") as fh:
             return cls.from_dict(json.load(fh))
+
+def validate_swedish_vat_id(vat_id: str) -> str:
+    value = str(vat_id).strip().upper()
+    if not value.startswith("SE") or len(value) != 14 or not value[2:].isdigit():
+        raise ValueError("invalid Swedish VAT number")
+    return value
