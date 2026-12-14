@@ -2,7 +2,7 @@
 from decimal import Decimal
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_vat_category
+from .model import validate_payment_means_code, validate_vat_category
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -154,7 +154,7 @@ def to_ubl(invoice):
 
     if invoice.payment_iban or invoice.payment_means_code or invoice.payment_id or invoice.payment_bic or invoice.payment_proprietary_id:
         payment = _a(root, "PaymentMeans")
-        payment_code = invoice.payment_means_code or "58"
+        payment_code = validate_payment_means_code(invoice.payment_means_code or "58")
         _e(payment, "PaymentMeansCode", payment_code)
         if invoice.payment_id:
             _e(payment, "PaymentID", invoice.payment_id)
