@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -66,6 +66,19 @@ def _rate(r) -> str:
 
 
 def to_cii(inv: Invoice) -> bytes:
+    peppol = inv.profile == "peppol"
+    if peppol:
+        if not inv.buyer_reference and not inv.order_reference:
+            raise ValueError("Peppol requires buyer_reference or order_reference")
+        for role, party in (("seller", inv.seller), ("buyer", inv.buyer)):
+            if not party.endpoint_id or not party.endpoint_scheme:
+                raise ValueError(f"Peppol requires {role} endpoint_id and endpoint_scheme")
+            validate_eas_scheme(party.endpoint_scheme)
+            validate_eas_endpoint(party.endpoint_id, party.endpoint_scheme)
+            if party.vat_id:
+                validate_peppol_vat_id(party.vat_id)
+        if inv.tax_currency and validate_currency_code(inv.tax_currency) == validate_currency_code(inv.currency):
+            raise ValueError("TaxCurrencyCode must differ from invoice currency")
     root = ET.Element(_q("rsm:CrossIndustryInvoice"))
 
     ctx = _el(root, "rsm:ExchangedDocumentContext")
@@ -165,7 +178,8 @@ def to_cii(inv: Invoice) -> bytes:
             _el(t, "ram:ExemptionReason", reason)
         _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
-        _el(t, "ram:RateApplicablePercent", _rate(rate))
+        if cat != "O":
+            _el(t, "ram:RateApplicablePercent", _rate(rate))
     if inv.due_date or inv.payment_terms:
         terms = _el(st, "ram:SpecifiedTradePaymentTerms")
         if inv.due_date:
