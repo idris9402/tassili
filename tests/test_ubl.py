@@ -888,6 +888,14 @@ def test_allowance_charge_requires_reason():
     with pytest.raises(ValueError, match="reason is required"):
         AllowanceCharge(amount=10, charge_indicator=False)
 
+def test_invoice_rejects_negative_prepaid_amount():
+    with pytest.raises(ValueError, match="prepaid_amount"):
+        inv(prepaid_amount=-1)
+
+def test_invoice_normalizes_currency_code():
+    invoice = inv(currency="eur")
+    assert invoice.currency == "EUR"
+
 def test_peppol_rejects_vat_id_without_country_prefix():
     invoice = inv()
     invoice.profile = "peppol"
