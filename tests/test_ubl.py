@@ -576,6 +576,24 @@ def test_peppol_price_base_quantity_drives_r120_line_amount():
     assert amount.text == "20.00"
 
 
+def test_peppol_gross_price_emits_price_allowance():
+    invoice = inv()
+    invoice.lines[0].gross_price = 120
+    root = ET.fromstring(to_ubl(invoice))
+    price = root.find("./cac:InvoiceLine/cac:Price", NS)
+    ac = price.find("./cac:AllowanceCharge", NS)
+    assert ac.find("./cbc:ChargeIndicator", NS).text == "false"
+    assert ac.find("./cbc:Amount", NS).text == "20.00"
+    assert ac.find("./cbc:BaseAmount", NS).text == "120.00"
+
+
+def test_gross_price_cannot_be_below_net_price():
+    invoice = inv()
+    invoice.lines[0].gross_price = 90
+    with pytest.raises(ValueError, match="greater than or equal"):
+        invoice.lines[0].__post_init__()
+
+
 def test_peppol_price_base_quantity_is_emitted_and_validated():
     invoice = inv()
     invoice.lines[0].price_base_quantity = 10
