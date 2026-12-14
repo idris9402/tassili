@@ -190,3 +190,10 @@ def test_peppol_0217_endpoint_requires_12_digits():
     assert validate_eas_endpoint("123456789012", "0217") == "123456789012"
     with pytest.raises(ValueError):
         validate_eas_endpoint("12345678901", "0217")
+
+
+def test_peppol_0007_endpoint_validates_swedish_organization_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("5560160680", "0007") == "5560160680"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("5560160681", "0007")
