@@ -274,6 +274,7 @@ class Invoice:
     delivery_postcode: Optional[str] = None           # BT-78: delivery post code
     delivery_city: Optional[str] = None               # BT-77: delivery city
     delivery_country: Optional[str] = None            # BT-80: ISO 3166-1 alpha-2 country code
+    actual_delivery_date: Optional[date] = None        # BT-72
     allowances: List[AllowanceCharge] = None
     charges: List[AllowanceCharge] = None
 
@@ -288,6 +289,8 @@ class Invoice:
             raise ValueError("invoice charges must have charge_indicator=true")
         if self.tax_currency is None and self.tax_vat_amount is not None:
             raise ValueError("tax_currency is required when tax_vat_amount is provided")
+        if self.tax_currency is not None and self.tax_vat_amount is None:
+            raise ValueError("tax_vat_amount is required when tax_currency is provided")
 
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
@@ -380,6 +383,10 @@ class Invoice:
             delivery_postcode=d.get("delivery_postcode"),
             delivery_city=d.get("delivery_city"),
             delivery_country=d.get("delivery_country"),
+            actual_delivery_date=(date.fromisoformat(d["actual_delivery_date"])
+                                   if d.get("actual_delivery_date") else None),
+            tax_currency=validate_currency_code(d["tax_currency"]) if d.get("tax_currency") else None,
+            tax_vat_amount=(money(Decimal(str(d["tax_vat_amount"]))) if d.get("tax_vat_amount") is not None else None),
             allowances=[AllowanceCharge(**ac) for ac in d.get("allowances", [])],
             charges=[AllowanceCharge(**ac) for ac in d.get("charges", [])],
         )
