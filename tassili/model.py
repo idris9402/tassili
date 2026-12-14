@@ -17,6 +17,23 @@ def validate_vat_category(category: str) -> str:
     return value
 
 # UN/CEFACT 4461 D.16B payment means codes allowed by Peppol BIS Billing.
+PEPPOL_INVOICE_TYPE_CODES = {
+    "71", "80", "82", "84", "102", "218", "219", "326", "331", "380", "382",
+    "383", "384", "386", "388", "389", "393", "395", "553", "575", "623",
+    "780", "817", "870", "875", "876", "877",
+}
+PEPPOL_CREDIT_NOTE_TYPE_CODES = {"381", "396", "81", "83", "532"}
+
+def is_credit_note_type(type_code: str) -> bool:
+    return str(type_code).strip() in PEPPOL_CREDIT_NOTE_TYPE_CODES
+
+
+def validate_peppol_type_code(type_code: str) -> str:
+    value = str(type_code).strip()
+    if value not in PEPPOL_INVOICE_TYPE_CODES and value not in PEPPOL_CREDIT_NOTE_TYPE_CODES:
+        raise ValueError(f"invalid Peppol invoice type code: {type_code}")
+    return value
+
 VALID_PAYMENT_MEANS_CODES = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
     "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27",
