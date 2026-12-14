@@ -301,6 +301,8 @@ class Invoice:
         for ac in self.allowances + self.charges:
             key = (validate_vat_category(ac.vat_category), Decimal(ac.vat_rate))
             groups.setdefault(key, {"base": Decimal("0")})["base"] += ac.signed_amount
+        if any(cat == "O" for cat, _ in groups) and len(groups) > 1:
+            raise ValueError("VAT category O cannot be combined with other VAT categories")
         for (cat, rate), g in groups.items():
             g["base"] = money(g["base"])
             g["tax"] = Decimal("0") if cat == "O" else money(g["base"] * rate / 100)
