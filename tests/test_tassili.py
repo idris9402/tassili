@@ -209,7 +209,7 @@ def test_cii_maps_order_reference_and_electronic_endpoints():
     inv.order_reference = "PO-2026-77"
     inv.seller.endpoint_id = "seller-endpoint"
     inv.seller.endpoint_scheme = "0002"
-    inv.buyer.endpoint_id = "buyer-endpoint"
+    inv.buyer.endpoint_id = "5560160680"
     inv.buyer.endpoint_scheme = "0007"
     root = ET.fromstring(to_cii(inv))
     agr = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement", NS)
