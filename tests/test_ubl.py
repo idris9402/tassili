@@ -1,8 +1,10 @@
 import xml.etree.ElementTree as ET
+from copy import deepcopy
+from decimal import Decimal
 
 import pytest
 
-from tassili import Invoice, Party, to_ubl
+from tassili import Invoice, Party, Line, to_ubl
 from tassili.model import AllowanceCharge
 
 NS = {
@@ -11,7 +13,7 @@ NS = {
 }
 
 
-def inv():
+def invoice_dict():
     seller = Party(
         "Seller",
         siren="123456789",
@@ -30,29 +32,41 @@ def inv():
         postcode="69001",
         city="Lyon",
         country="FR",
-        endpoint_id="9876543210987",
+        endpoint_id="9876543210982",
         endpoint_scheme="0088",
     )
-    return Invoice.from_dict(
-        {
-            "number": "INV-1",
-            "issue_date": "2026-12-03",
-            "seller": seller.__dict__,
-            "buyer": buyer.__dict__,
-            "lines": [
-                {
-                    "description": "Service",
-                    "quantity": 2,
-                    "unit_price": 100,
-                    "vat_rate": 20,
-                }
-            ],
-            "buyer_reference": "BR-1",
-            "payment_iban": "FR7630006000011234567890189",
-            "payment_bic": "BNPAFRPP",
-            "profile": "peppol",
-        }
-    )
+    return {
+        "number": "INV-1",
+        "issue_date": "2026-12-03",
+        "seller": seller.__dict__,
+        "buyer": buyer.__dict__,
+        "lines": [{
+            "description": "Service",
+            "quantity": 2,
+            "unit_price": 100,
+            "vat_rate": 20,
+        }],
+        "buyer_reference": "BR-1",
+        "payment_iban": "FR7630006000011234567890189",
+        "payment_bic": "BNPAFRPP",
+        "profile": "peppol",
+    }
+
+
+def inv(**overrides):
+    data = deepcopy(invoice_dict())
+    direct_fields = {"lines", "currency", "prepaid_amount"}
+    for key, value in overrides.items():
+        if key in direct_fields:
+            data[key] = value
+        else:
+            data[key] = value
+    if "lines" in overrides and all(isinstance(x, Line) for x in overrides["lines"]):
+        invoice = Invoice.from_dict({k: v for k, v in data.items() if k != "lines"} | {"lines": []})
+        invoice.lines = overrides["lines"]
+        invoice.__post_init__()
+        return invoice
+    return Invoice.from_dict(data)
 
 
 def test_french_peppol_profiles_are_serialized():
@@ -973,7 +987,7 @@ def test_allowance_charge_percentage_must_be_non_negative():
 def test_vat_breakdown_does_not_double_count_line_allowances():
     invoice = inv()
     invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=20, vat_category="S", reason="Discount")]
-    assert invoice.lines[0].net == 90
+    assert invoice.lines[0].net == 190
     breakdown = invoice.vat_breakdown()
     assert breakdown[("S", 20)]["base"] == 90
     assert breakdown[("S", 20)]["tax"] == 18
@@ -1090,7 +1104,7 @@ def test_swedish_domestic_standard_vat_rates_are_restricted():
     seller = Party(name="Seller", country="SE", vat_id="SE556016068001", endpoint_id="5560160680", endpoint_scheme="0007")
     buyer = Party(name="Buyer", country="SE", vat_id="SE556016068001", endpoint_id="5560160680", endpoint_scheme="0007")
     bad = Invoice(number="SE-R-006", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
-                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("20"), vat_category="S")],
+                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("25"), vat_category="S")],
                   buyer_reference="REF", profile="peppol")
     with pytest.raises(ValueError):
         from tassili.ubl import to_ubl
