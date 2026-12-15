@@ -150,10 +150,7 @@ def to_cii(inv: Invoice) -> bytes:
                 if ln.item_classification_version not in {"19.05.01", "19.0501", "26.08.01", "26.0801"}:
                     raise ValueError("DK-R-003 requires UNSPSC version 19.05.01 or 26.08.01")
         agr = _el(item, "ram:SpecifiedLineTradeAgreement")
-        net_price = _el(agr, "ram:NetPriceProductTradePrice")
-        _el(net_price, "ram:ChargeAmount", ln.unit_price)
-        if ln.price_base_quantity is not None:
-            _el(net_price, "ram:BasisQuantity", ln.price_base_quantity, unitCode=validate_unit_code(ln.price_base_unit or ln.unit))
+        # CII sequence: GrossPriceProductTradePrice, then NetPriceProductTradePrice
         if ln.gross_price is not None:
             discount = money(ln.gross_price - ln.unit_price)
             if discount > 0:
@@ -162,8 +159,12 @@ def to_cii(inv: Invoice) -> bytes:
                 applied = _el(gross, "ram:AppliedTradeAllowanceCharge")
                 indicator = _el(applied, "ram:ChargeIndicator")
                 _el(indicator, "udt:Indicator", "false")
-                _el(applied, "ram:ActualAmount", discount)
                 _el(applied, "ram:BasisAmount", ln.gross_price)
+                _el(applied, "ram:ActualAmount", discount)
+        net_price = _el(agr, "ram:NetPriceProductTradePrice")
+        _el(net_price, "ram:ChargeAmount", ln.unit_price)
+        if ln.price_base_quantity is not None:
+            _el(net_price, "ram:BasisQuantity", ln.price_base_quantity, unitCode=validate_unit_code(ln.price_base_unit or ln.unit))
         _el(_el(item, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", ln.quantity, unitCode=validate_unit_code(ln.unit))
         st = _el(item, "ram:SpecifiedLineTradeSettlement")
         tax = _el(st, "ram:ApplicableTradeTax")
@@ -217,16 +218,18 @@ def to_cii(inv: Invoice) -> bytes:
 
     st = _el(tx, "ram:ApplicableHeaderTradeSettlement")
     invoice_currency = validate_currency_code(inv.currency)
-    _el(st, "ram:InvoiceCurrencyCode", invoice_currency)
+    # CII sequence: PaymentReference, TaxCurrencyCode, InvoiceCurrencyCode, PaymentMeans,
+    # ApplicableTradeTax, allowances/charges, PaymentTerms, monetary summation, InvoiceReferencedDocument
+    if inv.payment_id and (inv.payment_iban or inv.payment_means_code or inv.payment_bic or inv.payment_proprietary_id):
+        _el(st, "ram:PaymentReference", inv.payment_id)
     if inv.tax_currency:
         _el(st, "ram:TaxCurrencyCode", validate_currency_code(inv.tax_currency))
+    _el(st, "ram:InvoiceCurrencyCode", invoice_currency)
     if inv.payment_iban or inv.payment_means_code or inv.payment_id or inv.payment_bic or inv.payment_proprietary_id:
         if not inv.payment_iban and not inv.payment_proprietary_id:
             raise ValueError("CII payment means requires payment_iban or payment_proprietary_id")
         pm = _el(st, "ram:SpecifiedTradeSettlementPaymentMeans")
         _el(pm, "ram:TypeCode", validate_payment_means_code(inv.payment_means_code or "58"))
-        if inv.payment_id:
-            _el(st, "ram:PaymentReference", inv.payment_id)
         if inv.payment_iban:
             _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
         elif inv.payment_proprietary_id:
@@ -234,10 +237,6 @@ def to_cii(inv: Invoice) -> bytes:
         if inv.payment_bic:
             fi = _el(pm, "ram:PayeeSpecifiedCreditorFinancialInstitution")
             _el(fi, "ram:BICID", inv.payment_bic)
-    for ac in inv.allowances:
-        _cii_allowance_charge(st, ac, include_tax=True)
-    for ac in inv.charges:
-        _cii_allowance_charge(st, ac, include_tax=True)
 
     for (cat, rate), g in inv.vat_breakdown().items():
         reason_text, reason_code = None, None
@@ -283,18 +282,22 @@ def to_cii(inv: Invoice) -> bytes:
             _el(t, "ram:ExemptionReasonCode", reason_code)
         if cat != "O":
             _el(t, "ram:RateApplicablePercent", _rate(rate))
+    for ac in inv.allowances:
+        _cii_allowance_charge(st, ac, include_tax=True)
+    for ac in inv.charges:
+        _cii_allowance_charge(st, ac, include_tax=True)
     if inv.due_date or inv.payment_terms:
         terms = _el(st, "ram:SpecifiedTradePaymentTerms")
-        if inv.due_date:
-            _date(terms, "ram:DueDateDateTime", inv.due_date)
         if inv.payment_terms:
             _el(terms, "ram:Description", inv.payment_terms)
+        if inv.due_date:
+            _date(terms, "ram:DueDateDateTime", inv.due_date)
     ms = _el(st, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
     _el(ms, "ram:LineTotalAmount", sum((ln.net for ln in inv.lines), money(0)))
-    if inv.allowances:
-        _el(ms, "ram:AllowanceTotalAmount", sum((ac.amount for ac in inv.allowances), money(0)))
     if inv.charges:
         _el(ms, "ram:ChargeTotalAmount", sum((ac.amount for ac in inv.charges), money(0)))
+    if inv.allowances:
+        _el(ms, "ram:AllowanceTotalAmount", sum((ac.amount for ac in inv.allowances), money(0)))
     _el(ms, "ram:TaxBasisTotalAmount", inv.total_net)
     _el(ms, "ram:TaxTotalAmount", inv.total_vat, currencyID=invoice_currency)
     if inv.tax_currency:

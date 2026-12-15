@@ -178,3 +178,47 @@ def test_cii_trade_tax_children_follow_schema_order():
         tags = [c.tag.split("}")[1] for c in tax]
         assert tags[:len(expect)] == expect, tags
         assert tags[-1] == "RateApplicablePercent"
+
+
+def test_cii_full_invoice_follows_d16b_sequences():
+    """Full-featured invoice: every complex element must respect the D16B sequence (XSD is order-sensitive)."""
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+
+    invoice = peppol_invoice(
+        tax_currency="SEK", tax_vat_amount=200,
+        due_date="2027-01-13", payment_terms="Net 30",
+        payment_iban="FR7630006000011234567890189", payment_id="PAY-1", payment_bic="AGRIFRPP",
+        allowances=[{"amount": 5, "charge_indicator": False, "vat_rate": 20, "reason": "Promo", "reason_code": "95"}],
+        charges=[{"amount": 3, "charge_indicator": True, "vat_rate": 20, "reason": "Freight", "reason_code": "FC"}],
+    )
+    invoice.lines[0].gross_price = 110
+    root = ET.fromstring(to_cii(invoice))
+
+    def order(path):
+        node = root.find(path, NS)
+        return [c.tag.split("}")[1] for c in node]
+
+    def assert_subsequence(actual, expected):
+        pos = [actual.index(t) for t in expected if t in actual]
+        assert pos == sorted(pos), actual
+
+    base = "rsm:SupplyChainTradeTransaction/"
+    assert_subsequence(order(base + "ram:ApplicableHeaderTradeSettlement"), [
+        "PaymentReference", "TaxCurrencyCode", "InvoiceCurrencyCode",
+        "SpecifiedTradeSettlementPaymentMeans", "ApplicableTradeTax",
+        "SpecifiedTradeAllowanceCharge", "SpecifiedTradePaymentTerms",
+        "SpecifiedTradeSettlementHeaderMonetarySummation"])
+    assert_subsequence(order(base + "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradePaymentTerms"),
+                       ["Description", "DueDateDateTime"])
+    ms = base + "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementHeaderMonetarySummation"
+    assert_subsequence(order(ms), ["LineTotalAmount", "ChargeTotalAmount", "AllowanceTotalAmount",
+                                   "TaxBasisTotalAmount", "TaxTotalAmount", "GrandTotalAmount", "DuePayableAmount"])
+    line = base + "ram:IncludedSupplyChainTradeLineItem/ram:SpecifiedLineTradeAgreement"
+    assert_subsequence(order(line), ["GrossPriceProductTradePrice", "NetPriceProductTradePrice"])
+    assert_subsequence(order(line + "/ram:GrossPriceProductTradePrice/ram:AppliedTradeAllowanceCharge"),
+                       ["ChargeIndicator", "BasisAmount", "ActualAmount"])
+    for ac in root.findall(base + "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeAllowanceCharge", NS):
+        assert_subsequence([c.tag.split("}")[1] for c in ac],
+                           ["ChargeIndicator", "CalculationPercent", "BasisAmount", "ActualAmount",
+                            "ReasonCode", "Reason", "CategoryTradeTax"])
