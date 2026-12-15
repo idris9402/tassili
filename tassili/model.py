@@ -17,6 +17,23 @@ def validate_vat_category(category: str) -> str:
     return value
 
 # UN/CEFACT 4461 D.16B payment means codes allowed by Peppol BIS Billing.
+PEPPOL_INVOICE_TYPE_CODES = {
+    "71", "80", "82", "84", "102", "218", "219", "326", "331", "380", "382",
+    "383", "384", "386", "388", "389", "393", "395", "553", "575", "623",
+    "780", "817", "870", "875", "876", "877",
+}
+PEPPOL_CREDIT_NOTE_TYPE_CODES = {"381", "396", "81", "83", "532"}
+
+def is_credit_note_type(type_code: str) -> bool:
+    return str(type_code).strip() in PEPPOL_CREDIT_NOTE_TYPE_CODES
+
+
+def validate_peppol_type_code(type_code: str) -> str:
+    value = str(type_code).strip()
+    if value not in PEPPOL_INVOICE_TYPE_CODES and value not in PEPPOL_CREDIT_NOTE_TYPE_CODES:
+        raise ValueError(f"invalid Peppol invoice type code: {type_code}")
+    return value
+
 VALID_PAYMENT_MEANS_CODES = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
     "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27",
@@ -45,6 +62,19 @@ def validate_country_code(code: str) -> str:
         raise ValueError(f"invalid country code: {code}")
     return value
 
+
+def validate_peppol_vat_id(vat_id: str) -> str:
+    """Validate the country prefix required by EN 16931/Peppol VAT identifiers."""
+    value = str(vat_id).strip().upper()
+    if len(value) < 3 or not value[:2].isalpha():
+        raise ValueError("VAT identifier must start with a country prefix")
+    prefix = value[:2]
+    if prefix == "EL":
+        return value
+    if prefix not in VALID_COUNTRY_CODES:
+        raise ValueError("VAT identifier has an invalid country prefix")
+    return value
+
 # Peppol CEF Electronic Address Scheme (EAS) codelist.
 VALID_EAS_SCHEMES = {
     "0002", "0007", "0009", "0037", "0060", "0088", "0096", "0097", "0106",
@@ -65,6 +95,84 @@ def validate_eas_scheme(scheme: str) -> str:
     value = str(scheme).strip().upper()
     if value not in VALID_EAS_SCHEMES:
         raise ValueError(f"invalid EAS scheme: {scheme}")
+    return value
+
+def validate_peppol_scheme_identifier(identifier: str, scheme: str) -> str:
+    """Validate common Peppol identifier formats for schemes with structural rules."""
+    value = str(identifier).strip()
+    scheme_value = validate_eas_scheme(scheme)
+    if scheme_value == "0208":
+        if not value.isdigit() or len(value) != 10 or value[0] not in "01":
+            raise ValueError("invalid Belgian enterprise number for scheme 0208")
+        if int(value[:8]) == 0:
+            raise ValueError("invalid Belgian enterprise number for scheme 0208")
+        check = 97 - (int(value[:8]) % 97)
+        if check != int(value[8:]):
+            raise ValueError("invalid Belgian enterprise number for scheme 0208")
+    elif scheme_value == "0217":
+        if not value.isdigit() or len(value) != 12:
+            raise ValueError("invalid Dutch Chamber of Commerce establishment number for scheme 0217")
+    elif scheme_value == "0096":
+        if not value.isdigit() or len(value) != 10:
+            raise ValueError("invalid Danish chamber of commerce number for scheme 0096")
+    elif scheme_value == "0198":
+        if not (len(value) == 10 and value.startswith("DK") and value[2:].isdigit()):
+            raise ValueError("invalid Danish ERSTORG number for scheme 0198")
+    elif scheme_value == "0106":
+        if not value.isdigit() or len(value) != 8:
+            raise ValueError("invalid Dutch Chamber of Commerce number for scheme 0106")
+    elif scheme_value == "0190":
+        if not value.isdigit() or len(value) != 20:
+            raise ValueError("invalid Dutch organization identification number for scheme 0190")
+    elif scheme_value == "9944":
+        if not (len(value) == 14 and value.startswith("NL") and value[2:11].isdigit() and value[11] == "B" and value[12:].isdigit()):
+            raise ValueError("invalid Dutch VAT number for scheme 9944")
+    elif scheme_value == "0192":
+        if not value.isdigit() or len(value) != 9:
+            raise ValueError("invalid Norwegian organization number for scheme 0192")
+        weights = (3, 2, 7, 6, 5, 4, 3, 2)
+        total = sum(int(d) * w for d, w in zip(value[:8], weights))
+        remainder = 11 - (total % 11)
+        check = 0 if remainder == 11 else remainder
+        if check == 10 or check != int(value[8]):
+            raise ValueError("invalid Norwegian organization number for scheme 0192")
+    elif scheme_value == "0184":
+        value = value[2:] if value.upper().startswith("DK") else value
+        if not value.isdigit() or len(value) != 8:
+            raise ValueError("invalid Danish CVR number for scheme 0184")
+    elif scheme_value == "0007":
+        if not value.isdigit() or len(value) != 10:
+            raise ValueError("invalid Swedish organization number for scheme 0007")
+        total = 0
+        for index, digit in enumerate(value[:-1]):
+            n = int(digit) * (2 if index % 2 == 0 else 1)
+            total += n // 10 + n % 10
+        check = (10 - total % 10) % 10
+        if check != int(value[-1]):
+            raise ValueError("invalid Swedish organization number for scheme 0007")
+    return value
+
+
+def validate_eas_endpoint(endpoint_id: str, scheme: str) -> str:
+    """Validate an electronic address value for its EAS scheme.
+
+    Peppol requires GLN values (scheme 0088) to be 13 digits with a valid
+    GS1 modulo-10 check digit.
+    """
+    value = str(endpoint_id).strip()
+    scheme_value = validate_eas_scheme(scheme)
+    if scheme_value in {"0007", "0096", "0106", "0184", "0190", "0192", "0198", "0208", "0217", "9944"}:
+        return validate_peppol_scheme_identifier(value, scheme_value)
+    if scheme_value == "0088":
+        if not value.isdigit() or len(value) != 13:
+            raise ValueError("invalid GLN for EAS scheme 0088")
+        total = 0
+        for index, digit in enumerate(reversed(value[:-1])):
+            n = int(digit)
+            total += n * (3 if index % 2 == 0 else 1)
+        check_digit = (10 - total % 10) % 10
+        if check_digit != int(value[-1]):
+            raise ValueError("invalid GLN for EAS scheme 0088")
     return value
 
 
@@ -102,6 +210,7 @@ class Party:
     siren: Optional[str] = None
     siret: Optional[str] = None
     vat_id: Optional[str] = None
+    tax_registration_identifier: Optional[str] = None
     address: str = ""
     postcode: str = ""
     city: str = ""
@@ -111,6 +220,56 @@ class Party:
     endpoint_scheme: Optional[str] = None
 
 
+
+@dataclass
+class AllowanceCharge:
+    amount: Decimal
+    charge_indicator: bool
+    base_amount: Optional[Decimal] = None
+    percentage: Optional[Decimal] = None
+    vat_rate: Decimal = Decimal("20")
+    vat_category: str = "S"
+    reason: Optional[str] = None
+    reason_code: Optional[str] = None
+
+    def __post_init__(self):
+        self.amount = money(self.amount)
+        if self.amount < 0:
+            raise ValueError("allowance/charge amount must not be negative")
+        if not isinstance(self.charge_indicator, bool):
+            raise ValueError("charge_indicator must be a boolean")
+        if (self.base_amount is None) != (self.percentage is None):
+            raise ValueError("base_amount and percentage must be provided together")
+        if self.base_amount is not None:
+            self.base_amount = money(self.base_amount)
+            if self.base_amount <= 0:
+                raise ValueError("allowance/charge base_amount must be greater than zero")
+            self.percentage = Decimal(self.percentage)
+            if self.percentage < 0:
+                raise ValueError("allowance/charge percentage must not be negative")
+            if abs(self.amount - self.base_amount * self.percentage / 100) > Decimal("0.02"):
+                raise ValueError("allowance/charge amount must equal base amount * percentage/100")
+        self.vat_rate = Decimal(self.vat_rate)
+        if self.vat_rate < 0:
+            raise ValueError("allowance/charge vat_rate must not be negative")
+        self.vat_category = validate_vat_category(self.vat_category)
+        if self.vat_category == "S" and self.vat_rate <= 0:
+            raise ValueError("VAT category S must have a positive VAT rate")
+        if self.vat_category in {"E", "G", "K", "AE", "L", "M", "Z", "O"} and self.vat_rate != 0:
+            raise ValueError(f"VAT category {self.vat_category} must have a zero VAT rate")
+        if self.reason is None or not str(self.reason).strip():
+            raise ValueError("allowance/charge reason is required")
+        self.reason = str(self.reason).strip()
+        if self.reason_code is not None:
+            self.reason_code = str(self.reason_code).strip().upper()
+            if not self.reason_code:
+                raise ValueError("allowance/charge reason_code must not be empty")
+
+    @property
+    def signed_amount(self):
+        return self.amount if self.charge_indicator else -self.amount
+
+
 @dataclass
 class Line:
     description: str
@@ -118,11 +277,80 @@ class Line:
     unit_price: Decimal
     vat_rate: Decimal = Decimal("20")
     unit: str = "C62"
+    price_base_quantity: Optional[Decimal] = None
+    price_base_unit: Optional[str] = None
+    gross_price: Optional[Decimal] = None
     vat_category: str = "S"
+    allowances: List[AllowanceCharge] = None
+    charges: List[AllowanceCharge] = None
+    item_classification_code: Optional[str] = None
+    item_classification_scheme: Optional[str] = None
+    item_classification_version: Optional[str] = None
+
+    def __post_init__(self):
+        if not str(self.description).strip():
+            raise ValueError("line description must not be empty")
+        if self.item_classification_code is not None:
+            self.item_classification_code = str(self.item_classification_code).strip()
+            if not self.item_classification_code:
+                raise ValueError("item_classification_code must not be empty")
+        if self.item_classification_scheme is not None:
+            self.item_classification_scheme = str(self.item_classification_scheme).strip().upper()
+            if not self.item_classification_scheme:
+                raise ValueError("item_classification_scheme must not be empty")
+        if self.item_classification_version is not None:
+            self.item_classification_version = str(self.item_classification_version).strip()
+            if not self.item_classification_version:
+                raise ValueError("item_classification_version must not be empty")
+        self.unit_price = Decimal(self.unit_price)
+        if self.unit_price < 0:
+            raise ValueError("unit_price must not be negative")
+        if self.gross_price is not None and Decimal(self.gross_price) < 0:
+            raise ValueError("gross_price must not be negative")
+        self.allowances = list(self.allowances or [])
+        self.charges = list(self.charges or [])
+        if any(ac.charge_indicator for ac in self.allowances):
+            raise ValueError("line allowances must have charge_indicator=false")
+        if any(not ac.charge_indicator for ac in self.charges):
+            raise ValueError("line charges must have charge_indicator=true")
+        line_category = validate_vat_category(self.vat_category)
+        line_rate = Decimal(self.vat_rate)
+        if line_category == "O" and line_rate != 0:
+            raise ValueError("VAT category O must have a zero VAT rate")
+        if line_category in {"G", "Z"} and line_rate != 0:
+            raise ValueError(f"VAT category {line_category} must have a zero VAT rate")
+        if line_category == "S" and line_rate <= 0:
+            raise ValueError("VAT category S must have a positive VAT rate")
+        if line_category in {"E", "G", "K", "AE", "L", "M"} and line_rate != 0:
+            raise ValueError(f"VAT category {line_category} must have a zero VAT rate")
+        for ac in self.allowances + self.charges:
+            if ac.vat_category != line_category or Decimal(ac.vat_rate) != line_rate:
+                raise ValueError("line allowance/charge VAT category and rate must match the line")
+        if self.gross_price is not None:
+            self.gross_price = money(self.gross_price)
+            if self.gross_price < self.unit_price:
+                raise ValueError("gross_price must be greater than or equal to unit_price")
+        if self.price_base_quantity is not None:
+            self.price_base_quantity = Decimal(self.price_base_quantity)
+            if self.price_base_quantity <= 0:
+                raise ValueError("price_base_quantity must be greater than zero")
+            if self.price_base_unit is not None and self.price_base_unit != self.unit:
+                raise ValueError("price_base_unit must match unit")
+            if self.price_base_unit is None:
+                self.price_base_unit = self.unit
 
     @property
     def net(self) -> Decimal:
-        return money(self.quantity * self.unit_price)
+        base = self.price_base_quantity or Decimal("1")
+        # Peppol 10.2.2: round the quantity × unit-price/base-quantity
+        # calculation separately before applying already-rounded line
+        # allowances and charges.
+        line_base = money(self.quantity * (self.unit_price / base))
+        return money(
+            line_base
+            + sum((ac.amount for ac in self.charges), Decimal("0"))
+            - sum((ac.amount for ac in self.allowances), Decimal("0"))
+        )
 
 
 @dataclass
@@ -133,6 +361,8 @@ class Invoice:
     buyer: Party
     lines: List[Line]
     currency: str = "EUR"
+    tax_currency: Optional[str] = None
+    tax_vat_amount: Optional[Decimal] = None
     type_code: str = "380"
     due_date: Optional[date] = None
     buyer_reference: Optional[str] = None
@@ -140,6 +370,7 @@ class Invoice:
     payment_iban: Optional[str] = None
     payment_means_code: Optional[str] = None
     payment_id: Optional[str] = None
+    mandate_reference: Optional[str] = None
     payment_bic: Optional[str] = None
     payment_proprietary_id: Optional[str] = None  # BT-84 when no IBAN is used
     payment_terms: Optional[str] = None
@@ -155,22 +386,53 @@ class Invoice:
     delivery_postcode: Optional[str] = None           # BT-78: delivery post code
     delivery_city: Optional[str] = None               # BT-77: delivery city
     delivery_country: Optional[str] = None            # BT-80: ISO 3166-1 alpha-2 country code
+    actual_delivery_date: Optional[date] = None        # BT-72
+    allowances: List[AllowanceCharge] = None
+    charges: List[AllowanceCharge] = None
+
+    def __post_init__(self):
+        if not str(self.number).strip():
+            raise ValueError("invoice number must not be empty")
+        self.currency = validate_currency_code(self.currency)
+        self.type_code = str(self.type_code).strip()
+        if not self.lines:
+            raise ValueError("invoice must contain at least one line")
+        self.prepaid_amount = money(self.prepaid_amount)
+        if self.prepaid_amount < 0:
+            raise ValueError("prepaid_amount must not be negative")
+        self.allowances = list(self.allowances or [])
+        self.charges = list(self.charges or [])
+        if any(ac.charge_indicator for ac in self.allowances):
+            raise ValueError("invoice allowances must have charge_indicator=false")
+        if any(not ac.charge_indicator for ac in self.charges):
+            raise ValueError("invoice charges must have charge_indicator=true")
+        if self.tax_currency is None and self.tax_vat_amount is not None:
+            raise ValueError("tax_currency is required when tax_vat_amount is provided")
+        if self.tax_currency is not None and self.tax_vat_amount is None:
+            raise ValueError("tax_vat_amount is required when tax_currency is provided")
 
     def vat_breakdown(self) -> Dict[tuple, Dict[str, Decimal]]:
         groups: Dict[tuple, Dict[str, Decimal]] = {}
         for ln in self.lines:
             category = validate_vat_category(ln.vat_category)
-            key = (category, Decimal(ln.vat_rate))
+            rate = Decimal(ln.vat_rate)
+            key = (category, rate)
             g = groups.setdefault(key, {"base": Decimal("0")})
+            # Line-level allowances/charges are already included in ln.net.
             g["base"] += ln.net
+        for ac in self.allowances + self.charges:
+            key = (validate_vat_category(ac.vat_category), Decimal(ac.vat_rate))
+            groups.setdefault(key, {"base": Decimal("0")})["base"] += ac.signed_amount
+        if any(cat == "O" for cat, _ in groups) and len(groups) > 1:
+            raise ValueError("VAT category O cannot be combined with other VAT categories")
         for (cat, rate), g in groups.items():
             g["base"] = money(g["base"])
-            g["tax"] = money(g["base"] * rate / 100)
+            g["tax"] = Decimal("0") if cat == "O" else money(g["base"] * rate / 100)
         return groups
 
     @property
     def total_net(self) -> Decimal:
-        return money(sum((ln.net for ln in self.lines), Decimal("0")))
+        return money(sum((ln.net for ln in self.lines), Decimal("0")) + sum((ac.signed_amount for ac in self.allowances + self.charges), Decimal("0")))
 
     @property
     def total_vat(self) -> Decimal:
@@ -201,7 +463,12 @@ class Invoice:
                 unit_price=Decimal(str(l["unit_price"])),
                 vat_rate=Decimal(str(l.get("vat_rate", 20))),
                 unit=l.get("unit", "C62"),
+                price_base_quantity=(Decimal(str(l["price_base_quantity"])) if l.get("price_base_quantity") is not None else None),
+                price_base_unit=l.get("price_base_unit"),
+                gross_price=(Decimal(str(l["gross_price"])) if l.get("gross_price") is not None else None),
                 vat_category=validate_vat_category(l.get("vat_category", "S")),
+                allowances=[AllowanceCharge(**ac) for ac in l.get("allowances", [])],
+                charges=[AllowanceCharge(**ac) for ac in l.get("charges", [])],
             )
 
         return cls(
@@ -218,6 +485,7 @@ class Invoice:
             payment_iban=d.get("payment_iban"),
             payment_means_code=(validate_payment_means_code(d["payment_means_code"]) if d.get("payment_means_code") is not None else None),
             payment_id=d.get("payment_id"),
+            mandate_reference=d.get("mandate_reference"),
             payment_bic=d.get("payment_bic"),
             payment_proprietary_id=d.get("payment_proprietary_id"),
             payment_terms=d.get("payment_terms"),
@@ -234,9 +502,33 @@ class Invoice:
             delivery_postcode=d.get("delivery_postcode"),
             delivery_city=d.get("delivery_city"),
             delivery_country=d.get("delivery_country"),
+            actual_delivery_date=(date.fromisoformat(d["actual_delivery_date"])
+                                   if d.get("actual_delivery_date") else None),
+            tax_currency=validate_currency_code(d["tax_currency"]) if d.get("tax_currency") else None,
+            tax_vat_amount=(money(Decimal(str(d["tax_vat_amount"]))) if d.get("tax_vat_amount") is not None else None),
+            allowances=[AllowanceCharge(**ac) for ac in d.get("allowances", [])],
+            charges=[AllowanceCharge(**ac) for ac in d.get("charges", [])],
         )
 
     @classmethod
     def from_json(cls, path: str) -> "Invoice":
         with open(path, encoding="utf-8") as fh:
             return cls.from_dict(json.load(fh))
+
+def validate_swedish_vat_id(vat_id: str) -> str:
+    value = str(vat_id).strip().upper()
+    if not value.startswith("SE") or len(value) != 14 or not value[2:].isdigit():
+        raise ValueError("invalid Swedish VAT number")
+    return value
+
+
+def validate_swedish_domestic_vat_rates(invoice) -> None:
+    """Enforce SE-R-006 for Swedish Peppol domestic transactions."""
+    if str(invoice.seller.country).upper() != "SE" or str(invoice.buyer.country).upper() != "SE":
+        return
+    for line in invoice.lines:
+        if str(line.vat_category).upper() == "S" and Decimal(line.vat_rate) not in {Decimal("6"), Decimal("12"), Decimal("25")}:
+            raise ValueError("Swedish domestic standard VAT rate must be 6, 12, or 25")
+    for adjustment in [*(invoice.allowances or []), *(invoice.charges or [])]:
+        if str(adjustment.vat_category).upper() == "S" and Decimal(adjustment.vat_rate) not in {Decimal("6"), Decimal("12"), Decimal("25")}:
+            raise ValueError("Swedish domestic standard VAT rate must be 6, 12, or 25")

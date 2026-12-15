@@ -1,3 +1,4 @@
+import pytest
 from tassili.peppol import (
     PEPPOL_AS4_TRANSPORT_PROFILE,
     PeppolRoute,
@@ -176,3 +177,62 @@ def test_smp_endpoint_metadata_parses_activation_expiration_and_signature():
     assert endpoint.service_expiration_date == "2027-01-01T00:00:00Z"
     assert endpoint.certificate == "PEM-CERT"
     assert endpoint_is_active(endpoint, datetime(2026, 12, 14, tzinfo=timezone.utc))
+
+
+def test_peppol_0208_endpoint_validates_belgian_enterprise_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("0123456749", "0208") == "0123456749"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("2123456749", "0208")
+
+
+def test_peppol_0217_endpoint_requires_12_digits():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("123456789012", "0217") == "123456789012"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("12345678901", "0217")
+
+
+def test_peppol_0007_endpoint_validates_swedish_organization_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("5560160680", "0007") == "5560160680"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("5560160681", "0007")
+
+
+def test_peppol_0192_endpoint_validates_norwegian_organization_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("984661185", "0192") == "984661185"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("984661186", "0192")
+
+
+def test_peppol_0184_endpoint_validates_danish_cvr_number():
+    from tassili.model import validate_eas_endpoint
+    assert validate_eas_endpoint("33766995", "0184") == "33766995"
+    assert validate_eas_endpoint("DK33766995", "0184") == "33766995"
+    with pytest.raises(ValueError):
+        validate_eas_endpoint("1234567", "0184")
+
+
+
+def test_peppol_danish_and_dutch_identifier_formats():
+    from tassili.model import validate_eas_endpoint
+    import pytest
+    assert validate_eas_endpoint("DK12345678", "0184") == "12345678"
+    assert validate_eas_endpoint("12345678", "0184") == "12345678"
+    assert validate_eas_endpoint("1234567890", "0096") == "1234567890"
+    assert validate_eas_endpoint("DK12345678", "0198") == "DK12345678"
+    assert validate_eas_endpoint("12345678", "0106") == "12345678"
+    assert validate_eas_endpoint("12345678901234567890", "0190") == "12345678901234567890"
+    assert validate_eas_endpoint("NL123456789B12", "9944") == "NL123456789B12"
+    for value, scheme in [
+        ("DK1234567", "0184"),
+        ("123456789", "0096"),
+        ("SE12345678", "0198"),
+        ("1234567", "0106"),
+        ("1234567890123456789", "0190"),
+        ("NL123456789012", "9944"),
+    ]:
+        with pytest.raises(ValueError):
+            validate_eas_endpoint(value, scheme)

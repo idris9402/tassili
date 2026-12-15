@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -38,7 +38,8 @@ def _party(parent, tag, p: Party):
     _el(tp, "ram:Name", p.name)
     if p.siren:
         lo = _el(tp, "ram:SpecifiedLegalOrganization")
-        _el(lo, "ram:ID", p.siren, schemeID="0002")
+        legal_scheme = "0184" if p.country == "DK" else "0002"
+        _el(lo, "ram:ID", p.siren, schemeID=legal_scheme)
     addr = _el(tp, "ram:PostalTradeAddress")
     if p.postcode:
         _el(addr, "ram:PostcodeCode", p.postcode)
@@ -50,7 +51,7 @@ def _party(parent, tag, p: Party):
     if p.endpoint_id:
         uc = _el(tp, "ram:URIUniversalCommunication")
         if p.endpoint_scheme:
-            _el(uc, "ram:URIID", p.endpoint_id, schemeID=validate_eas_scheme(p.endpoint_scheme))
+            _el(uc, "ram:URIID", validate_eas_endpoint(p.endpoint_id, p.endpoint_scheme), schemeID=validate_eas_scheme(p.endpoint_scheme))
         else:
             _el(uc, "ram:URIID", p.endpoint_id)
     elif p.email:
@@ -59,6 +60,14 @@ def _party(parent, tag, p: Party):
     if p.vat_id:
         tr = _el(tp, "ram:SpecifiedTaxRegistration")
         _el(tr, "ram:ID", p.vat_id, schemeID="VA")
+    tax_registration = str(p.tax_registration_identifier or "").strip()
+    if p.tax_registration_identifier is not None and not tax_registration:
+        raise ValueError("tax_registration_identifier must not be empty")
+    if tax_registration:
+        if p.country == "SE" and tax_registration.upper() != "GODKÄND FÖR F-SKATT":
+            raise ValueError("Swedish seller tax registration identifier must state 'Godkänd för F-skatt'")
+        tr = _el(tp, "ram:SpecifiedTaxRegistration")
+        _el(tr, "ram:ID", tax_registration, schemeID="FC")
 
 
 def _rate(r) -> str:
@@ -66,6 +75,30 @@ def _rate(r) -> str:
 
 
 def to_cii(inv: Invoice) -> bytes:
+    peppol = inv.profile == "peppol"
+    if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK":
+        if not inv.seller.siren:
+            raise ValueError("Danish supplier requires a CVR legal identifier")
+        if not inv.buyer.siren:
+            raise ValueError("Danish customer requires a legal identifier")
+        from .model import validate_peppol_scheme_identifier
+        validate_peppol_scheme_identifier(inv.seller.siren, "0184")
+        validate_peppol_scheme_identifier(inv.buyer.siren, "0184")
+    if peppol:
+        validate_swedish_domestic_vat_rates(inv)
+        if not inv.buyer_reference and not inv.order_reference:
+            raise ValueError("Peppol requires buyer_reference or order_reference")
+        for role, party in (("seller", inv.seller), ("buyer", inv.buyer)):
+            if not party.endpoint_id or not party.endpoint_scheme:
+                raise ValueError(f"Peppol requires {role} endpoint_id and endpoint_scheme")
+            validate_eas_scheme(party.endpoint_scheme)
+            validate_eas_endpoint(party.endpoint_id, party.endpoint_scheme)
+            if party.vat_id:
+                validate_peppol_vat_id(party.vat_id)
+                if party.country == "SE":
+                    validate_swedish_vat_id(party.vat_id)
+        if inv.tax_currency and validate_currency_code(inv.tax_currency) == validate_currency_code(inv.currency):
+            raise ValueError("TaxCurrencyCode must differ from invoice currency")
     root = ET.Element(_q("rsm:CrossIndustryInvoice"))
 
     ctx = _el(root, "rsm:ExchangedDocumentContext")
@@ -83,15 +116,28 @@ def to_cii(inv: Invoice) -> bytes:
     for i, ln in enumerate(inv.lines, 1):
         item = _el(tx, "ram:IncludedSupplyChainTradeLineItem")
         _el(_el(item, "ram:AssociatedDocumentLineDocument"), "ram:LineID", i)
-        _el(_el(item, "ram:SpecifiedTradeProduct"), "ram:Name", ln.description)
+        product = _el(item, "ram:SpecifiedTradeProduct")
+        _el(product, "ram:Name", ln.description)
+        if ln.item_classification_code:
+            if not ln.item_classification_scheme:
+                raise ValueError("item_classification_scheme is required when item_classification_code is provided")
+            attrs = {"listID": ln.item_classification_scheme}
+            if ln.item_classification_version:
+                attrs["listVersionID"] = ln.item_classification_version
+            _el(_el(product, "ram:DesignatedProductClassification"), "ram:ClassCode", ln.item_classification_code, **attrs)
+            if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK" and ln.item_classification_scheme == "TST":
+                if ln.item_classification_version not in {"19.05.01", "19.0501", "26.08.01", "26.0801"}:
+                    raise ValueError("DK-R-003 requires UNSPSC version 19.05.01 or 26.08.01")
         agr = _el(item, "ram:SpecifiedLineTradeAgreement")
         _el(_el(agr, "ram:NetPriceProductTradePrice"), "ram:ChargeAmount", ln.unit_price)
         _el(_el(item, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", ln.quantity, unitCode=validate_unit_code(ln.unit))
         st = _el(item, "ram:SpecifiedLineTradeSettlement")
         tax = _el(st, "ram:ApplicableTradeTax")
         _el(tax, "ram:TypeCode", "VAT")
-        _el(tax, "ram:CategoryCode", validate_vat_category(ln.vat_category))
-        _el(tax, "ram:RateApplicablePercent", _rate(ln.vat_rate))
+        line_category = validate_vat_category(ln.vat_category)
+        _el(tax, "ram:CategoryCode", line_category)
+        if line_category != "O":
+            _el(tax, "ram:RateApplicablePercent", _rate(ln.vat_rate))
         _el(_el(st, "ram:SpecifiedTradeSettlementLineMonetarySummation"), "ram:LineTotalAmount", ln.net)
 
     agr = _el(tx, "ram:ApplicableHeaderTradeAgreement")
@@ -148,11 +194,25 @@ def to_cii(inv: Invoice) -> bytes:
         t = _el(st, "ram:ApplicableTradeTax")
         _el(t, "ram:CalculatedAmount", g["tax"])
         _el(t, "ram:TypeCode", "VAT")
-        if cat in EXEMPT_CATEGORIES and inv.exemption_text:
-            _el(t, "ram:ExemptionReason", inv.exemption_text)
+        if cat in EXEMPT_CATEGORIES:
+            reason = (inv.exemption_text or "").strip()
+            if not reason:
+                raise ValueError(f"VAT category {cat} requires an exemption reason")
+            expected = {
+                "AE": "Reverse charge",
+                "K": "Intra-community supply",
+                "G": "Export outside the EU",
+                "O": "Not subject to VAT",
+            }
+            if cat in expected and reason.casefold() != expected[cat].casefold():
+                raise ValueError(
+                    f"VAT category {cat} requires exemption reason '{expected[cat]}'"
+                )
+            _el(t, "ram:ExemptionReason", reason)
         _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
-        _el(t, "ram:RateApplicablePercent", _rate(rate))
+        if cat != "O":
+            _el(t, "ram:RateApplicablePercent", _rate(rate))
     if inv.due_date or inv.payment_terms:
         terms = _el(st, "ram:SpecifiedTradePaymentTerms")
         if inv.due_date:

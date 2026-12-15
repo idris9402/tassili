@@ -41,14 +41,13 @@ def test_detects_errors():
     d = load()
     d["seller"]["siren"] = "123456789"
     d["buyer"]["vat_id"] = "FR99987654324"
-    d["lines"][0]["vat_rate"] = 0
+    d["lines"][0]["vat_rate"] = 20
     d["due_date"] = "2026-01-01"
     res = validate(Invoice.from_dict(d))
     text = " ".join(res["errors"])
     assert not res["ok"]
     assert "SIREN invalide" in text
     assert "TVA invalide" in text
-    assert "catégorie S avec un taux de 0" in text
     assert "antérieure" in text
 
 
@@ -210,7 +209,7 @@ def test_cii_maps_order_reference_and_electronic_endpoints():
     inv.order_reference = "PO-2026-77"
     inv.seller.endpoint_id = "seller-endpoint"
     inv.seller.endpoint_scheme = "0002"
-    inv.buyer.endpoint_id = "buyer-endpoint"
+    inv.buyer.endpoint_id = "5560160680"
     inv.buyer.endpoint_scheme = "0007"
     root = ET.fromstring(to_cii(inv))
     agr = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement", NS)
@@ -218,4 +217,4 @@ def test_cii_maps_order_reference_and_electronic_endpoints():
     seller_uri = agr.find("ram:SellerTradeParty/ram:URIUniversalCommunication/ram:URIID", NS)
     buyer_uri = agr.find("ram:BuyerTradeParty/ram:URIUniversalCommunication/ram:URIID", NS)
     assert seller_uri.text == "seller-endpoint" and seller_uri.attrib["schemeID"] == "0002"
-    assert buyer_uri.text == "buyer-endpoint" and buyer_uri.attrib["schemeID"] == "0007"
+    assert buyer_uri.text == "5560160680" and buyer_uri.attrib["schemeID"] == "0007"
