@@ -150,15 +150,6 @@ def validate_peppol_scheme_identifier(identifier: str, scheme: str) -> str:
         check = (10 - total % 10) % 10
         if check != int(value[-1]):
             raise ValueError("invalid Swedish organization number for scheme 0007")
-        if not value.isdigit() or len(value) != 10:
-            raise ValueError("invalid Swedish organization number for scheme 0007")
-        total = 0
-        for index, digit in enumerate(value[:-1]):
-            n = int(digit) * (2 if index % 2 == 0 else 1)
-            total += n // 10 + n % 10
-        check = (10 - total % 10) % 10
-        if check != int(value[-1]):
-            raise ValueError("invalid Swedish organization number for scheme 0007")
     return value
 
 
