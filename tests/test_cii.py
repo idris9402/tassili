@@ -150,3 +150,13 @@ def test_cii_serializes_actual_delivery_date():
     assert "<ram:ActualDeliverySupplyChainEvent>" in xml
     assert "<ram:OccurrenceDateTime>" in xml
     assert '<udt:DateTimeString format="102">20261215</udt:DateTimeString>' in xml
+
+
+def test_cii_serializes_vat_exemption_reason_code_without_text():
+    invoice = peppol_invoice()
+    invoice.lines[0].vat_category = "G"
+    invoice.lines[0].vat_rate = 0
+    invoice.vat_exemption_reason = "VATEX-EU-G"
+    xml = to_cii(invoice).decode("utf-8")
+    assert "<ram:ExemptionReasonCode>VATEX-EU-G</ram:ExemptionReasonCode>" in xml
+    assert "<ram:ExemptionReason>VATEX-EU-G</ram:ExemptionReason>" not in xml
