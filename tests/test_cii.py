@@ -75,7 +75,7 @@ def test_swedish_f_skatt_registration_is_serialized_in_cii():
     buyer = Party(name="Buyer", country="SE", vat_id="SE556016068001",
                   endpoint_id="5560160680", endpoint_scheme="0007")
     inv = Invoice(number="F-SKATT-CII", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
-                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"))],
+                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("25"))],
                   buyer_reference="REF", profile="peppol")
     xml = to_cii(inv).decode("utf-8")
     assert 'schemeID="FC">Godkänd för F-skatt' in xml
