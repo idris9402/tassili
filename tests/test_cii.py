@@ -150,3 +150,13 @@ def test_cii_serializes_actual_delivery_date():
     assert "<ram:ActualDeliverySupplyChainEvent>" in xml
     assert "<ram:OccurrenceDateTime>" in xml
     assert '<udt:DateTimeString format="102">20261215</udt:DateTimeString>' in xml
+
+
+def test_cii_serializes_vat_exemption_reason():
+    invoice = peppol_invoice()
+    invoice.lines[0].vat_category = "K"
+    invoice.lines[0].vat_rate = 0
+    invoice.vat_exemption_reason = "Intra-community supply"
+    xml = to_cii(invoice).decode("utf-8")
+    assert "<ram:ExemptionReason>Intra-community supply</ram:ExemptionReason>" in xml
+    assert "<ram:CategoryCode>K</ram:CategoryCode>" in xml
