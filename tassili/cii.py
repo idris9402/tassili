@@ -188,6 +188,9 @@ def to_cii(inv: Invoice) -> bytes:
     _party(agr, "ram:BuyerTradeParty", inv.buyer)
 
     delivery = _el(tx, "ram:ApplicableHeaderTradeDelivery")
+    if inv.actual_delivery_date:
+        event = _el(delivery, "ram:ActualDeliverySupplyChainEvent")
+        _date(event, "ram:OccurrenceDateTime", inv.actual_delivery_date)
     if any(
         value is not None
         for value in (
