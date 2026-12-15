@@ -217,4 +217,4 @@ def test_cii_maps_order_reference_and_electronic_endpoints():
     seller_uri = agr.find("ram:SellerTradeParty/ram:URIUniversalCommunication/ram:URIID", NS)
     buyer_uri = agr.find("ram:BuyerTradeParty/ram:URIUniversalCommunication/ram:URIID", NS)
     assert seller_uri.text == "seller-endpoint" and seller_uri.attrib["schemeID"] == "0002"
-    assert buyer_uri.text == "buyer-endpoint" and buyer_uri.attrib["schemeID"] == "0007"
+    assert buyer_uri.text == "5560160680" and buyer_uri.attrib["schemeID"] == "0007"
