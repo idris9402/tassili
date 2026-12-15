@@ -141,3 +141,4 @@ def test_cii_vat_breakdown_includes_basis_amount():
     invoice = peppol_invoice()
     xml = to_cii(invoice).decode("utf-8")
     assert "<ram:BasisAmount>100.00</ram:BasisAmount>" in xml
+    assert "<ram:CategoryCode>S</ram:CategoryCode>" in xml

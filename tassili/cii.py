@@ -268,7 +268,6 @@ def to_cii(inv: Invoice) -> bytes:
                         f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason.upper()]}"
                     )
                 _el(t, "ram:ExemptionReasonCode", reason.upper())
-        _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
         if cat != "O":
             _el(t, "ram:RateApplicablePercent", _rate(rate))
