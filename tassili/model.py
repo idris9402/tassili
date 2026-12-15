@@ -161,7 +161,7 @@ def validate_eas_endpoint(endpoint_id: str, scheme: str) -> str:
     """
     value = str(endpoint_id).strip()
     scheme_value = validate_eas_scheme(scheme)
-    if scheme_value in {"0096", "0106", "0184", "0190", "0192", "0198", "0208", "0217", "9944"}:
+    if scheme_value in {"0007", "0096", "0106", "0184", "0190", "0192", "0198", "0208", "0217", "9944"}:
         return validate_peppol_scheme_identifier(value, scheme_value)
     if scheme_value == "0088":
         if not value.isdigit() or len(value) != 13:
