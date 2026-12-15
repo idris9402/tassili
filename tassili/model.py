@@ -29,6 +29,15 @@ def is_credit_note_type(type_code: str) -> bool:
     return str(type_code).strip() in PEPPOL_CREDIT_NOTE_TYPE_CODES
 
 
+EXEMPT_CATEGORIES = frozenset({"E", "AE", "K", "G", "O"})   # categories that need an exemption reason
+VATEX_CATEGORY = {   # VATEX code (BT-121) -> the only VAT category (BT-118) it is valid with
+    "VATEX-EU-G": "G", "VATEX-EU-O": "O", "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
+    "VATEX-EU-D": "E", "VATEX-EU-F": "E", "VATEX-EU-I": "E", "VATEX-EU-J": "E",
+}
+DEFAULT_EXEMPTION_TEXT = {"AE": "Reverse charge", "K": "Intra-community supply",
+                          "G": "Export outside the EU", "O": "Not subject to VAT"}
+
+
 PEPPOL_ALLOWANCE_REASON_CODES = frozenset({
     "41", "42", "60", "62", "63", "64", "65", "66", "67", "68", "70", "71",
     "88", "95", "100", "102", "103", "104", "105",

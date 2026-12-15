@@ -302,3 +302,14 @@ def test_cii_ship_to_precedes_delivery_event():
     root = ET.fromstring(to_cii(invoice))
     d = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery", NS)
     assert [c.tag.split("}")[1] for c in d] == ["ShipToTradeParty", "ActualDeliverySupplyChainEvent"]
+
+
+def test_cii_cash_payment_without_account_is_valid_and_credit_transfer_needs_one():
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+    root = ET.fromstring(to_cii(peppol_invoice(payment_means_code="10", payment_id="CASH-1")))
+    pm = root.find(".//ram:SpecifiedTradeSettlementPaymentMeans", NS)
+    assert pm.find("ram:TypeCode", NS).text == "10"
+    assert pm.find("ram:PayeePartyCreditorFinancialAccount", NS) is None
+    with pytest.raises(ValueError, match="payment_iban"):
+        to_cii(peppol_invoice(payment_means_code="58", payment_id="X"))

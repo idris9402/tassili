@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers, EXEMPT_CATEGORIES, VATEX_CATEGORY, DEFAULT_EXEMPTION_TEXT
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -13,7 +13,6 @@ for _p, _u in NS.items():
     ET.register_namespace(_p, _u)
 
 PROFILE_EN16931 = "urn:cen.eu:en16931:2017"
-EXEMPT_CATEGORIES = {"E", "AE", "K", "G", "O"}   # categories that need an exemption reason
 
 
 def _q(tag: str) -> str:
@@ -229,10 +228,16 @@ def to_cii(inv: Invoice) -> bytes:
         _el(st, "ram:TaxCurrencyCode", validate_currency_code(inv.tax_currency))
     _el(st, "ram:InvoiceCurrencyCode", invoice_currency)
     if inv.payment_iban or inv.payment_means_code or inv.payment_id or inv.payment_bic or inv.payment_proprietary_id:
-        if not inv.payment_iban and not inv.payment_proprietary_id:
+        for name in ("payment_iban", "payment_bic", "payment_proprietary_id", "payment_id"):
+            value = getattr(inv, name)
+            if value is not None and not str(value).strip():
+                raise ValueError(f"{name} must not be empty")
+        payment_code = validate_payment_means_code(inv.payment_means_code or "58")
+        # BR-61: an account identifier is only mandatory for credit transfers (30, 58)
+        if payment_code in {"30", "58"} and not inv.payment_iban and not inv.payment_proprietary_id:
             raise ValueError("CII payment means requires payment_iban or payment_proprietary_id")
         pm = _el(st, "ram:SpecifiedTradeSettlementPaymentMeans")
-        _el(pm, "ram:TypeCode", validate_payment_means_code(inv.payment_means_code or "58"))
+        _el(pm, "ram:TypeCode", payment_code)
         if inv.payment_iban:
             _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
         elif inv.payment_proprietary_id:
@@ -247,18 +252,8 @@ def to_cii(inv: Invoice) -> bytes:
             reason = (inv.exemption_text or "").strip()
             if not reason:
                 raise ValueError(f"VAT category {cat} requires an exemption reason")
-            vat_ex_codes = {
-                "VATEX-EU-G": "G", "VATEX-EU-O": "O",
-                "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
-                "VATEX-EU-D": "E", "VATEX-EU-F": "E",
-                "VATEX-EU-I": "E", "VATEX-EU-J": "E",
-            }
-            expected = {
-                "AE": "Reverse charge",
-                "K": "Intra-community supply",
-                "G": "Export outside the EU",
-                "O": "Not subject to VAT",
-            }
+            vat_ex_codes = VATEX_CATEGORY
+            expected = DEFAULT_EXEMPTION_TEXT
             if reason.upper() in vat_ex_codes:
                 reason_code = reason.upper()
                 if vat_ex_codes[reason_code] != cat:

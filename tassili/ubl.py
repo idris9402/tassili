@@ -4,7 +4,7 @@ from decimal import Decimal
 from .model import money
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers
+from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers, EXEMPT_CATEGORIES, VATEX_CATEGORY, DEFAULT_EXEMPTION_TEXT
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -30,7 +30,6 @@ PEPPOL_PROFILE_IDS = {
     PEPPOL_FRANCE_REGULATED_PROFILE_ID: PEPPOL_FRANCE_REGULATED_PROFILE_ID,
     PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID: PEPPOL_FRANCE_NON_REGULATED_PROFILE_ID,
 }
-EXEMPT_CATEGORIES = {"E", "AE", "K", "G", "O"}   # categories that need an exemption reason
 
 
 def _e(parent, tag, text=None, **attrs):
@@ -402,22 +401,8 @@ def to_ubl(invoice):
             reason = (invoice.exemption_text or "").strip()
             if not reason:
                 raise ValueError(f"VAT category {category} requires an exemption reason")
-            expected = {
-                "AE": "Reverse charge",
-                "K": "Intra-community supply",
-                "G": "Export outside the EU",
-                "O": "Not subject to VAT",
-            }
-            vat_ex_codes = {
-                "VATEX-EU-G": "G",
-                "VATEX-EU-O": "O",
-                "VATEX-EU-IC": "K",
-                "VATEX-EU-AE": "AE",
-                "VATEX-EU-D": "E",
-                "VATEX-EU-F": "E",
-                "VATEX-EU-I": "E",
-                "VATEX-EU-J": "E",
-            }
+            expected = DEFAULT_EXEMPTION_TEXT
+            vat_ex_codes = VATEX_CATEGORY
             reason_code = reason.upper()
             if reason_code in vat_ex_codes:
                 if vat_ex_codes[reason_code] != category:
