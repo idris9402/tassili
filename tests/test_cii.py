@@ -108,3 +108,35 @@ def test_danish_unspsc_version_is_enforced_in_cii():
     import pytest
     with pytest.raises(ValueError):
         to_cii(inv)
+
+
+def test_cii_serializes_header_and_line_allowances_and_charges():
+    from decimal import Decimal
+    invoice = peppol_invoice()
+    invoice.allowances = []
+    invoice.charges = []
+    from tassili.model import AllowanceCharge
+    invoice.allowances = [AllowanceCharge(amount=Decimal("10"), charge_indicator=False, reason="Discount", vat_rate=Decimal("20"))]
+    invoice.lines[0].allowances = [AllowanceCharge(amount=Decimal("5"), charge_indicator=False, reason="Line discount", vat_rate=Decimal("20"))]
+    invoice.lines[0].gross_price = Decimal("110")
+    invoice.lines[0].price_base_quantity = Decimal("1")
+    xml = to_cii(invoice).decode("utf-8")
+    assert "SpecifiedTradeAllowanceCharge" in xml
+    assert "<ram:ActualAmount>10.00</ram:ActualAmount>" in xml
+    assert "<ram:ActualAmount>5.00</ram:ActualAmount>" in xml
+    assert "GrossPriceProductTradePrice" in xml
+    assert "BasisQuantity unitCode=" in xml
+
+
+def test_cii_serializes_tax_currency_total():
+    invoice = peppol_invoice(tax_currency="SEK", tax_vat_amount=Decimal("200"))
+    xml = to_cii(invoice).decode("utf-8")
+    assert "<ram:TaxCurrencyCode>SEK</ram:TaxCurrencyCode>" in xml
+    assert 'currencyID="EUR">20.00</ram:TaxTotalAmount>' in xml
+    assert 'currencyID="SEK">200.00</ram:TaxTotalAmount>' in xml
+
+
+def test_cii_vat_breakdown_includes_basis_amount():
+    invoice = peppol_invoice()
+    xml = to_cii(invoice).decode("utf-8")
+    assert "<ram:BasisAmount>100.00</ram:BasisAmount>" in xml
