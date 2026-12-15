@@ -279,7 +279,11 @@ def to_cii(inv: Invoice) -> bytes:
         if inv.payment_terms:
             _el(terms, "ram:Description", inv.payment_terms)
     ms = _el(st, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
-    _el(ms, "ram:LineTotalAmount", inv.total_net)
+    _el(ms, "ram:LineTotalAmount", sum((ln.net for ln in inv.lines), money(0)))
+    if inv.allowances:
+        _el(ms, "ram:AllowanceTotalAmount", sum((ac.amount for ac in inv.allowances), money(0)))
+    if inv.charges:
+        _el(ms, "ram:ChargeTotalAmount", sum((ac.amount for ac in inv.charges), money(0)))
     _el(ms, "ram:TaxBasisTotalAmount", inv.total_net)
     _el(ms, "ram:TaxTotalAmount", inv.total_vat, currencyID=invoice_currency)
     if inv.tax_currency:
