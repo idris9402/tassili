@@ -191,9 +191,6 @@ def to_cii(inv: Invoice) -> bytes:
     _party(agr, "ram:BuyerTradeParty", inv.buyer)
 
     delivery = _el(tx, "ram:ApplicableHeaderTradeDelivery")
-    if inv.actual_delivery_date:
-        event = _el(delivery, "ram:ActualDeliverySupplyChainEvent")
-        _date(event, "ram:OccurrenceDateTime", inv.actual_delivery_date)
     if any(
         value is not None
         for value in (
@@ -217,6 +214,10 @@ def to_cii(inv: Invoice) -> bytes:
         if inv.delivery_city:
             _el(addr, "ram:CityName", inv.delivery_city)
         _el(addr, "ram:CountryID", country_code)
+    # D16B sequence: ShipToTradeParty precedes ActualDeliverySupplyChainEvent
+    if inv.actual_delivery_date:
+        event = _el(delivery, "ram:ActualDeliverySupplyChainEvent")
+        _date(event, "ram:OccurrenceDateTime", inv.actual_delivery_date)
 
     st = _el(tx, "ram:ApplicableHeaderTradeSettlement")
     invoice_currency = validate_currency_code(inv.currency)

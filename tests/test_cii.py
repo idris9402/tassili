@@ -293,3 +293,12 @@ def test_vat_category_o_rejects_vat_identifiers():
                                  vat_exemption_reason="Not subject to VAT")
         with pytest.raises(ValueError, match="BR-O-02"):
             fn(invoice)
+
+
+def test_cii_ship_to_precedes_delivery_event():
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+    invoice = peppol_invoice(actual_delivery_date="2026-12-14", delivery_country="BE", delivery_city="Brussels")
+    root = ET.fromstring(to_cii(invoice))
+    d = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery", NS)
+    assert [c.tag.split("}")[1] for c in d] == ["ShipToTradeParty", "ActualDeliverySupplyChainEvent"]
