@@ -142,3 +142,4 @@ def test_cii_vat_breakdown_includes_basis_amount():
     xml = to_cii(invoice).decode("utf-8")
     assert "<ram:BasisAmount>100.00</ram:BasisAmount>" in xml
     assert "<ram:CategoryCode>S</ram:CategoryCode>" in xml
+\n\ndef test_cii_serializes_actual_delivery_date():\n    invoice = peppol_invoice(actual_delivery_date="2026-12-15")\n    xml = to_cii(invoice).decode("utf-8")\n    assert "<ram:ActualDeliverySupplyChainEvent>" in xml\n    assert "<ram:OccurrenceDateTime>" in xml\n    assert '<udt:DateTimeString format="102">20261215</udt:DateTimeString>' in xml\n
