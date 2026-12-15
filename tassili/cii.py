@@ -258,19 +258,25 @@ def to_cii(inv: Invoice) -> bytes:
                 raise ValueError(
                     f"VAT category {cat} requires exemption reason '{expected[cat]}'"
                 )
-            _el(t, "ram:ExemptionReason", reason)
             vat_ex_codes = {
                 "VATEX-EU-G": "G", "VATEX-EU-O": "O",
                 "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
                 "VATEX-EU-D": "E", "VATEX-EU-F": "E",
                 "VATEX-EU-I": "E", "VATEX-EU-J": "E",
             }
-            if reason.upper() in vat_ex_codes:
-                if vat_ex_codes[reason.upper()] != cat:
+            reason_code = reason.upper()
+            if reason_code in vat_ex_codes:
+                if vat_ex_codes[reason_code] != cat:
                     raise ValueError(
-                        f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason.upper()]}"
+                        f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason_code]}"
                     )
-                _el(t, "ram:ExemptionReasonCode", reason.upper())
+                _el(t, "ram:ExemptionReasonCode", reason_code)
+            else:
+                if cat in expected and reason.casefold() != expected[cat].casefold():
+                    raise ValueError(
+                        f"VAT category {cat} requires exemption reason '{expected[cat]}'"
+                    )
+                _el(t, "ram:ExemptionReason", reason)
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
         if cat != "O":
             _el(t, "ram:RateApplicablePercent", _rate(rate))
