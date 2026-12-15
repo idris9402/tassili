@@ -74,6 +74,27 @@ def _rate(r) -> str:
     return f"{r:.2f}"
 
 
+def _cii_allowance_charge(parent, ac, include_tax=True):
+    node = _el(parent, "ram:SpecifiedTradeAllowanceCharge")
+    indicator = _el(node, "ram:ChargeIndicator")
+    _el(indicator, "udt:Indicator", "true" if ac.charge_indicator else "false")
+    if ac.percentage is not None:
+        _el(node, "ram:CalculationPercent", _rate(ac.percentage))
+        _el(node, "ram:BasisAmount", ac.base_amount)
+    _el(node, "ram:ActualAmount", ac.amount)
+    if ac.reason_code:
+        _el(node, "ram:ReasonCode", ac.reason_code)
+    if ac.reason:
+        _el(node, "ram:Reason", ac.reason)
+    if include_tax:
+        tax = _el(node, "ram:CategoryTradeTax")
+        _el(tax, "ram:TypeCode", "VAT")
+        _el(tax, "ram:CategoryCode", validate_vat_category(ac.vat_category))
+        if ac.vat_category != "O":
+            _el(tax, "ram:RateApplicablePercent", _rate(ac.vat_rate))
+    return node
+
+
 def to_cii(inv: Invoice) -> bytes:
     peppol = inv.profile == "peppol"
     if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK":
@@ -129,7 +150,20 @@ def to_cii(inv: Invoice) -> bytes:
                 if ln.item_classification_version not in {"19.05.01", "19.0501", "26.08.01", "26.0801"}:
                     raise ValueError("DK-R-003 requires UNSPSC version 19.05.01 or 26.08.01")
         agr = _el(item, "ram:SpecifiedLineTradeAgreement")
-        _el(_el(agr, "ram:NetPriceProductTradePrice"), "ram:ChargeAmount", ln.unit_price)
+        net_price = _el(agr, "ram:NetPriceProductTradePrice")
+        _el(net_price, "ram:ChargeAmount", ln.unit_price)
+        if ln.price_base_quantity is not None:
+            _el(net_price, "ram:BasisQuantity", ln.price_base_quantity, unitCode=validate_unit_code(ln.price_base_unit or ln.unit))
+        if ln.gross_price is not None:
+            discount = money(ln.gross_price - ln.unit_price)
+            if discount > 0:
+                gross = _el(agr, "ram:GrossPriceProductTradePrice")
+                _el(gross, "ram:ChargeAmount", ln.gross_price)
+                applied = _el(gross, "ram:AppliedTradeAllowanceCharge")
+                indicator = _el(applied, "ram:ChargeIndicator")
+                _el(indicator, "udt:Indicator", "false")
+                _el(applied, "ram:ActualAmount", discount)
+                _el(applied, "ram:BasisAmount", ln.gross_price)
         _el(_el(item, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", ln.quantity, unitCode=validate_unit_code(ln.unit))
         st = _el(item, "ram:SpecifiedLineTradeSettlement")
         tax = _el(st, "ram:ApplicableTradeTax")
@@ -138,6 +172,10 @@ def to_cii(inv: Invoice) -> bytes:
         _el(tax, "ram:CategoryCode", line_category)
         if line_category != "O":
             _el(tax, "ram:RateApplicablePercent", _rate(ln.vat_rate))
+        for ac in ln.allowances:
+            _cii_allowance_charge(st, ac, include_tax=False)
+        for ac in ln.charges:
+            _cii_allowance_charge(st, ac, include_tax=False)
         _el(_el(st, "ram:SpecifiedTradeSettlementLineMonetarySummation"), "ram:LineTotalAmount", ln.net)
 
     agr = _el(tx, "ram:ApplicableHeaderTradeAgreement")
@@ -175,7 +213,10 @@ def to_cii(inv: Invoice) -> bytes:
         _el(addr, "ram:CountryID", country_code)
 
     st = _el(tx, "ram:ApplicableHeaderTradeSettlement")
-    _el(st, "ram:InvoiceCurrencyCode", validate_currency_code(inv.currency))
+    invoice_currency = validate_currency_code(inv.currency)
+    _el(st, "ram:InvoiceCurrencyCode", invoice_currency)
+    if inv.tax_currency:
+        _el(st, "ram:TaxCurrencyCode", validate_currency_code(inv.tax_currency))
     if inv.payment_iban or inv.payment_means_code or inv.payment_id or inv.payment_bic or inv.payment_proprietary_id:
         if not inv.payment_iban and not inv.payment_proprietary_id:
             raise ValueError("CII payment means requires payment_iban or payment_proprietary_id")
@@ -190,10 +231,16 @@ def to_cii(inv: Invoice) -> bytes:
         if inv.payment_bic:
             fi = _el(pm, "ram:PayeeSpecifiedCreditorFinancialInstitution")
             _el(fi, "ram:BICID", inv.payment_bic)
+    for ac in inv.allowances:
+        _cii_allowance_charge(st, ac, include_tax=True)
+    for ac in inv.charges:
+        _cii_allowance_charge(st, ac, include_tax=True)
+
     for (cat, rate), g in inv.vat_breakdown().items():
         t = _el(st, "ram:ApplicableTradeTax")
         _el(t, "ram:CalculatedAmount", g["tax"])
         _el(t, "ram:TypeCode", "VAT")
+        _el(t, "ram:BasisAmount", g["base"])
         if cat in EXEMPT_CATEGORIES:
             reason = (inv.exemption_text or "").strip()
             if not reason:
@@ -209,6 +256,18 @@ def to_cii(inv: Invoice) -> bytes:
                     f"VAT category {cat} requires exemption reason '{expected[cat]}'"
                 )
             _el(t, "ram:ExemptionReason", reason)
+            vat_ex_codes = {
+                "VATEX-EU-G": "G", "VATEX-EU-O": "O",
+                "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
+                "VATEX-EU-D": "E", "VATEX-EU-F": "E",
+                "VATEX-EU-I": "E", "VATEX-EU-J": "E",
+            }
+            if reason.upper() in vat_ex_codes:
+                if vat_ex_codes[reason.upper()] != cat:
+                    raise ValueError(
+                        f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason.upper()]}"
+                    )
+                _el(t, "ram:ExemptionReasonCode", reason.upper())
         _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
         if cat != "O":
@@ -222,7 +281,9 @@ def to_cii(inv: Invoice) -> bytes:
     ms = _el(st, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
     _el(ms, "ram:LineTotalAmount", inv.total_net)
     _el(ms, "ram:TaxBasisTotalAmount", inv.total_net)
-    _el(ms, "ram:TaxTotalAmount", inv.total_vat, currencyID=inv.currency)
+    _el(ms, "ram:TaxTotalAmount", inv.total_vat, currencyID=invoice_currency)
+    if inv.tax_currency:
+        _el(ms, "ram:TaxTotalAmount", inv.tax_vat_amount, currencyID=validate_currency_code(inv.tax_currency))
     _el(ms, "ram:GrandTotalAmount", inv.total_gross)
     if inv.prepaid_amount:
         _el(ms, "ram:TotalPrepaidAmount", inv.prepaid_amount)
