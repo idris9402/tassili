@@ -52,6 +52,7 @@ def test_peppol_cii_omits_vat_rate_for_category_o():
     invoice.lines[0].vat_rate = 0
     invoice.vat_exemption_reason = "Not subject to VAT"
     invoice.seller.vat_id = invoice.buyer.vat_id = None  # BR-O-02
+    invoice.seller.siren = "732829320"
     root = ET.fromstring(to_cii(invoice))
     ns = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
     rates = root.findall(".//ram:ApplicableTradeTax/ram:RateApplicablePercent", ns)
@@ -261,6 +262,7 @@ def test_cii_vat_categories_totals_match_ubl_and_model(cat, rate, reason, credit
     )
     if cat == "O":
         invoice.seller.vat_id = invoice.buyer.vat_id = None
+        invoice.seller.siren = "732829320"
     if cat == "K":
         invoice.actual_delivery_date = invoice.issue_date
         invoice.delivery_country = "BE"

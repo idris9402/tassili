@@ -75,6 +75,7 @@ jobs:
                   })
                   if cat == "O":
                       inv.seller.vat_id = inv.buyer.vat_id = None
+                      inv.seller.siren = "732829320"
                   if cat == "K":
                       inv.actual_delivery_date = inv.issue_date
                       inv.delivery_country = "BE"

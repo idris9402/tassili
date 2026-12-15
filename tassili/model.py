@@ -54,6 +54,8 @@ def validate_vat_category_o_identifiers(invoice) -> None:
     cats.update(ac.vat_category for ac in list(invoice.allowances) + list(invoice.charges))
     if "O" in cats and (invoice.seller.vat_id or invoice.buyer.vat_id):
         raise ValueError("VAT category O (not subject to VAT) forbids seller and buyer VAT identifiers (BR-O-02..04)")
+    if not (invoice.seller.vat_id or invoice.seller.siren):
+        raise ValueError("seller needs a VAT identifier or legal registration identifier (BR-CO-26)")
 
 
 def validate_peppol_type_code(type_code: str) -> str:
