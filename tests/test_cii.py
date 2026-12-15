@@ -222,3 +222,60 @@ def test_cii_full_invoice_follows_d16b_sequences():
         assert_subsequence([c.tag.split("}")[1] for c in ac],
                            ["ChargeIndicator", "CalculationPercent", "BasisAmount", "ActualAmount",
                             "ReasonCode", "Reason", "CategoryTradeTax"])
+
+
+def test_peppol_rejects_non_peppol_allowance_reason_code():
+    from tassili import to_ubl
+    bad = {"amount": 5, "charge_indicator": False, "vat_rate": 20, "reason": "x", "reason_code": "ZZ9"}
+    for fn in (to_cii, to_ubl):
+        with pytest.raises(ValueError, match="allowance reason_code"):
+            fn(peppol_invoice(allowances=[bad]))
+    ok = dict(bad, reason_code="95")
+    to_cii(peppol_invoice(allowances=[ok]))
+    with pytest.raises(ValueError, match="charge reason_code"):
+        to_cii(peppol_invoice(charges=[dict(bad, charge_indicator=True, reason_code="toolong")]))
+
+
+VAT_CASES = [
+    ("S", 20, None), ("Z", 0, None), ("E", 0, "Exempt under art. 261"),
+    ("AE", 0, "VATEX-EU-AE"), ("K", 0, "VATEX-EU-IC"), ("G", 0, "VATEX-EU-G"), ("O", 0, "Not subject to VAT"),
+]
+
+
+@pytest.mark.parametrize("cat,rate,reason", VAT_CASES)
+@pytest.mark.parametrize("credit", [False, True])
+def test_cii_vat_categories_totals_match_ubl_and_model(cat, rate, reason, credit):
+    import xml.etree.ElementTree as ET
+    from decimal import Decimal
+    from tassili import to_ubl
+    from tassili.cii import NS
+
+    extra = {"type_code": "381"} if credit else {}
+    invoice = peppol_invoice(
+        lines=[{"description": "Item", "quantity": 3, "unit_price": "33.33", "vat_rate": rate, "vat_category": cat}],
+        vat_exemption_reason=reason,
+        allowances=[{"amount": 5, "charge_indicator": False, "vat_rate": rate, "vat_category": cat, "reason": "Promo", "reason_code": "95"}],
+        charges=[{"amount": 2, "charge_indicator": True, "vat_rate": rate, "vat_category": cat, "reason": "Freight", "reason_code": "FC"}],
+        **extra,
+    )
+    if cat == "K":
+        invoice.actual_delivery_date = invoice.issue_date
+        invoice.delivery_country = "BE"
+    root = ET.fromstring(to_cii(invoice))
+    st = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement", NS)
+    tax = st.find("ram:ApplicableTradeTax", NS)
+    basis = Decimal(tax.find("ram:BasisAmount", NS).text)
+    calc = Decimal(tax.find("ram:CalculatedAmount", NS).text)
+    assert tax.find("ram:CategoryCode", NS).text == cat
+    ms = st.find("ram:SpecifiedTradeSettlementHeaderMonetarySummation", NS)
+    assert Decimal(ms.find("ram:TaxBasisTotalAmount", NS).text) == basis
+    assert Decimal(ms.find("ram:TaxTotalAmount", NS).text) == calc
+    assert Decimal(ms.find("ram:GrandTotalAmount", NS).text) == basis + calc
+    # line 99.99 - 5 + 2 = 96.99 taxable base; matches the internal model and UBL
+    assert basis == Decimal("96.99")
+    assert calc == (basis * Decimal(rate) / 100).quantize(Decimal("0.01"))
+    ubl = ET.fromstring(to_ubl(invoice))
+    ns = {"cbc": "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2",
+          "cac": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"}
+    assert Decimal(ubl.find("cac:TaxTotal/cbc:TaxAmount", ns).text) == calc
+    assert Decimal(ubl.find("cac:TaxTotal/cac:TaxSubtotal/cbc:TaxableAmount", ns).text) == basis

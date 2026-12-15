@@ -4,7 +4,7 @@ from decimal import Decimal
 from .model import money
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category
+from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_allowance_charge_reason_codes
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -141,6 +141,7 @@ def to_ubl(invoice):
     """Serialize an Invoice/CreditNote to UBL 2.1."""
     peppol = invoice.profile in PEPPOL_PROFILE_IDS
     if peppol:
+        validate_peppol_allowance_charge_reason_codes(invoice)
         if not invoice.buyer_reference and not invoice.order_reference:
             raise ValueError("Peppol requires buyer_reference or order_reference")
         if not invoice.seller.endpoint_id or not invoice.buyer.endpoint_id:

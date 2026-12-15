@@ -57,6 +57,26 @@ jobs:
               "charges": [{"amount": 3, "charge_indicator": True, "vat_rate": 20, "reason": "Freight", "reason_code": "FC"}],
           })
           Path("out/rich-cii.xml").write_bytes(to_cii(rich))
+          for cat, rate, reason in [("S", 20, None), ("Z", 0, None), ("E", 0, "Exempt under art. 261"),
+                                    ("AE", 0, "VATEX-EU-AE"), ("K", 0, "VATEX-EU-IC"),
+                                    ("G", 0, "VATEX-EU-G"), ("O", 0, "Not subject to VAT")]:
+              for tc in ("380", "381"):
+                  inv = Invoice.from_dict({
+                      "number": f"CAT-{cat}-{tc}", "type_code": tc, "issue_date": "2026-12-14",
+                      "seller": {"name": "Seller", "vat_id": "FR12345678901", "country": "FR",
+                                 "endpoint_id": "1234567890128", "endpoint_scheme": "0088"},
+                      "buyer": {"name": "Buyer", "vat_id": "FR10987654321", "country": "FR",
+                                "endpoint_id": "1234567890128", "endpoint_scheme": "0088"},
+                      "lines": [{"description": "Item", "quantity": 3, "unit_price": "33.33",
+                                 "vat_rate": rate, "vat_category": cat}],
+                      "buyer_reference": "REF-1", "profile": "peppol", "vat_exemption_reason": reason,
+                      "allowances": [{"amount": 5, "charge_indicator": False, "vat_rate": rate, "vat_category": cat, "reason": "Promo", "reason_code": "95"}],
+                      "charges": [{"amount": 2, "charge_indicator": True, "vat_rate": rate, "vat_category": cat, "reason": "Freight", "reason_code": "FC"}],
+                  })
+                  if cat == "K":
+                      inv.actual_delivery_date = inv.issue_date
+                      inv.delivery_country = "BE"
+                  Path(f"out/cat-{cat}-{tc}-cii.xml").write_bytes(to_cii(inv))
           PY
 
       - name: veraPDF (PDF/A-3b)

@@ -1,4 +1,5 @@
 """European invoice data model (EN 16931 business terms)."""
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
@@ -26,6 +27,25 @@ PEPPOL_CREDIT_NOTE_TYPE_CODES = {"381", "396", "81", "83", "532"}
 
 def is_credit_note_type(type_code: str) -> bool:
     return str(type_code).strip() in PEPPOL_CREDIT_NOTE_TYPE_CODES
+
+
+PEPPOL_ALLOWANCE_REASON_CODES = frozenset({
+    "41", "42", "60", "62", "63", "64", "65", "66", "67", "68", "70", "71",
+    "88", "95", "100", "102", "103", "104", "105",
+})  # UNCL5189 subset allowed by Peppol BIS Billing 3.0 (document/line allowance, BT-98/BT-140)
+
+
+def validate_peppol_allowance_charge_reason_codes(invoice) -> None:
+    """Peppol restricts allowance reason codes to a UNCL5189 subset; charge codes are UNCL7161 (2-3 alphanumerics)."""
+    for ac in list(invoice.allowances) + list(invoice.charges):
+        code = ac.reason_code
+        if not code:
+            continue
+        if ac.charge_indicator:
+            if not re.fullmatch(r"[A-Z0-9]{2,3}", code):
+                raise ValueError(f"charge reason_code {code!r} is not a UNCL7161 code")
+        elif code not in PEPPOL_ALLOWANCE_REASON_CODES:
+            raise ValueError(f"allowance reason_code {code!r} is not allowed by Peppol (UNCL5189 subset)")
 
 
 def validate_peppol_type_code(type_code: str) -> str:
