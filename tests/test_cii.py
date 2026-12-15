@@ -1,5 +1,6 @@
 import pytest
 import xml.etree.ElementTree as ET
+from decimal import Decimal
 
 from tassili import Invoice, to_cii
 
