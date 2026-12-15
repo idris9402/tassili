@@ -245,7 +245,7 @@ def to_cii(inv: Invoice) -> bytes:
         _el(t, "ram:TypeCode", "VAT")
         _el(t, "ram:BasisAmount", g["base"])
         if cat in EXEMPT_CATEGORIES:
-            reason = (inv.exemption_text or "").strip()
+            reason = (inv.vat_exemption_reason or "").strip()
             if not reason:
                 raise ValueError(f"VAT category {cat} requires an exemption reason")
             expected = {
