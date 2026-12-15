@@ -1096,7 +1096,7 @@ def test_swedish_domestic_standard_vat_rates_are_restricted():
     seller = Party(name="Seller", country="SE", vat_id="SE556016068001", endpoint_id="5560160680", endpoint_scheme="0007")
     buyer = Party(name="Buyer", country="SE", vat_id="SE556016068001", endpoint_id="5560160680", endpoint_scheme="0007")
     bad = Invoice(number="SE-R-006", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
-                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("25"), vat_category="S")],
+                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("20"), vat_category="S")],
                   buyer_reference="REF", profile="peppol")
     with pytest.raises(ValueError):
         from tassili.ubl import to_ubl
@@ -1115,7 +1115,7 @@ def test_swedish_f_skatt_registration_text_is_enforced():
     buyer = Party(name="Buyer", country="SE", vat_id="SE556016068001",
                   endpoint_id="5560160680", endpoint_scheme="0007")
     inv = Invoice(number="F-SKATT", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
-                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"))],
+                  lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("25"))],
                   buyer_reference="REF", profile="peppol")
     xml = to_ubl(inv)
     assert "Godkänd för F-skatt" in xml
