@@ -40,6 +40,23 @@ jobs:
           from tassili import Invoice, to_ubl
           invoice = Invoice.from_json("examples/peppol.json")
           Path("out/peppol-ubl.xml").write_bytes(to_ubl(invoice))
+          from tassili import to_cii
+          rich = Invoice.from_dict({
+              "number": "RICH-1", "issue_date": "2026-12-14", "due_date": "2027-01-13",
+              "seller": {"name": "Seller", "vat_id": "FR12345678901", "country": "FR",
+                         "endpoint_id": "1234567890128", "endpoint_scheme": "0088"},
+              "buyer": {"name": "Buyer", "vat_id": "FR10987654321", "country": "FR",
+                        "endpoint_id": "1234567890128", "endpoint_scheme": "0088"},
+              "lines": [{"description": "Service", "quantity": 2, "unit_price": 100,
+                         "gross_price": 110, "vat_rate": 20}],
+              "buyer_reference": "REF-1", "profile": "peppol",
+              "tax_currency": "SEK", "tax_vat_amount": 800,
+              "payment_terms": "Net 30", "payment_iban": "FR7630006000011234567890189",
+              "payment_id": "PAY-1",
+              "allowances": [{"amount": 5, "charge_indicator": False, "vat_rate": 20, "reason": "Promo", "reason_code": "95"}],
+              "charges": [{"amount": 3, "charge_indicator": True, "vat_rate": 20, "reason": "Freight", "reason_code": "FC"}],
+          })
+          Path("out/rich-cii.xml").write_bytes(to_cii(rich))
           PY
 
       - name: veraPDF (PDF/A-3b)
