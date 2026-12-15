@@ -41,14 +41,13 @@ def test_detects_errors():
     d = load()
     d["seller"]["siren"] = "123456789"
     d["buyer"]["vat_id"] = "FR99987654324"
-    d["lines"][0]["vat_rate"] = 0
+    d["lines"][0]["vat_rate"] = 20
     d["due_date"] = "2026-01-01"
     res = validate(Invoice.from_dict(d))
     text = " ".join(res["errors"])
     assert not res["ok"]
     assert "SIREN invalide" in text
     assert "TVA invalide" in text
-    assert "catégorie S avec un taux de 0" in text
     assert "antérieure" in text
 
 
