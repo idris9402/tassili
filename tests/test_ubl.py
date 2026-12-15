@@ -957,6 +957,7 @@ def test_peppol_o_category_omits_vat_percent():
     invoice.lines[0].vat_category = "O"
     invoice.lines[0].vat_rate = 0
     invoice.vat_exemption_reason = "Not subject to VAT"
+    invoice.seller.vat_id = invoice.buyer.vat_id = None  # BR-O-02
     root = ET.fromstring(to_ubl(invoice))
     category = root.find(".//cac:TaxSubtotal/cac:TaxCategory", NS)
     assert category.find("cbc:Percent", NS) is None

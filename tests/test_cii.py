@@ -51,6 +51,7 @@ def test_peppol_cii_omits_vat_rate_for_category_o():
     invoice.lines[0].vat_category = "O"
     invoice.lines[0].vat_rate = 0
     invoice.vat_exemption_reason = "Not subject to VAT"
+    invoice.seller.vat_id = invoice.buyer.vat_id = None  # BR-O-02
     root = ET.fromstring(to_cii(invoice))
     ns = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
     rates = root.findall(".//ram:ApplicableTradeTax/ram:RateApplicablePercent", ns)
@@ -258,6 +259,8 @@ def test_cii_vat_categories_totals_match_ubl_and_model(cat, rate, reason, credit
         charges=[{"amount": 2, "charge_indicator": True, "vat_rate": rate, "vat_category": cat, "reason": "Freight", "reason_code": "FC"}],
         **extra,
     )
+    if cat == "O":
+        invoice.seller.vat_id = invoice.buyer.vat_id = None
     if cat == "K":
         invoice.actual_delivery_date = invoice.issue_date
         invoice.delivery_country = "BE"
@@ -279,3 +282,12 @@ def test_cii_vat_categories_totals_match_ubl_and_model(cat, rate, reason, credit
           "cac": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"}
     assert Decimal(ubl.find("cac:TaxTotal/cbc:TaxAmount", ns).text) == calc
     assert Decimal(ubl.find("cac:TaxTotal/cac:TaxSubtotal/cbc:TaxableAmount", ns).text) == basis
+
+
+def test_vat_category_o_rejects_vat_identifiers():
+    from tassili import to_ubl
+    for fn in (to_cii, to_ubl):
+        invoice = peppol_invoice(lines=[{"description": "Item", "quantity": 1, "unit_price": 10, "vat_rate": 0, "vat_category": "O"}],
+                                 vat_exemption_reason="Not subject to VAT")
+        with pytest.raises(ValueError, match="BR-O-02"):
+            fn(invoice)

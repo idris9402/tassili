@@ -4,7 +4,7 @@ from decimal import Decimal
 from .model import money
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_allowance_charge_reason_codes
+from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -140,6 +140,7 @@ def _allowance_charge(parent, ac, currency, include_tax_category):
 def to_ubl(invoice):
     """Serialize an Invoice/CreditNote to UBL 2.1."""
     peppol = invoice.profile in PEPPOL_PROFILE_IDS
+    validate_vat_category_o_identifiers(invoice)
     if peppol:
         validate_peppol_allowance_charge_reason_codes(invoice)
         if not invoice.buyer_reference and not invoice.order_reference:

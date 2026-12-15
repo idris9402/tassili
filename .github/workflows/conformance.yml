@@ -73,6 +73,8 @@ jobs:
                       "allowances": [{"amount": 5, "charge_indicator": False, "vat_rate": rate, "vat_category": cat, "reason": "Promo", "reason_code": "95"}],
                       "charges": [{"amount": 2, "charge_indicator": True, "vat_rate": rate, "vat_category": cat, "reason": "Freight", "reason_code": "FC"}],
                   })
+                  if cat == "O":
+                      inv.seller.vat_id = inv.buyer.vat_id = None
                   if cat == "K":
                       inv.actual_delivery_date = inv.issue_date
                       inv.delivery_country = "BE"

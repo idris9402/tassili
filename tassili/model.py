@@ -48,6 +48,14 @@ def validate_peppol_allowance_charge_reason_codes(invoice) -> None:
             raise ValueError(f"allowance reason_code {code!r} is not allowed by Peppol (UNCL5189 subset)")
 
 
+def validate_vat_category_o_identifiers(invoice) -> None:
+    """EN 16931 BR-O-02/03/04: with VAT category O no seller or buyer VAT identifier may be present."""
+    cats = {ln.vat_category for ln in invoice.lines}
+    cats.update(ac.vat_category for ac in list(invoice.allowances) + list(invoice.charges))
+    if "O" in cats and (invoice.seller.vat_id or invoice.buyer.vat_id):
+        raise ValueError("VAT category O (not subject to VAT) forbids seller and buyer VAT identifiers (BR-O-02..04)")
+
+
 def validate_peppol_type_code(type_code: str) -> str:
     value = str(type_code).strip()
     if value not in PEPPOL_INVOICE_TYPE_CODES and value not in PEPPOL_CREDIT_NOTE_TYPE_CODES:

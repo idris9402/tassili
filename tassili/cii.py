@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, validate_peppol_allowance_charge_reason_codes
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -97,6 +97,7 @@ def _cii_allowance_charge(parent, ac, include_tax=True):
 
 def to_cii(inv: Invoice) -> bytes:
     peppol = inv.profile == "peppol"
+    validate_vat_category_o_identifiers(inv)
     if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK":
         if not inv.seller.siren:
             raise ValueError("Danish supplier requires a CVR legal identifier")
