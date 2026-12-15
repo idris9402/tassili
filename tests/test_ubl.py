@@ -54,19 +54,11 @@ def invoice_dict():
 
 
 def inv(**overrides):
-    data = deepcopy(invoice_dict())
-    direct_fields = {"lines", "currency", "prepaid_amount"}
+    invoice = Invoice.from_dict(deepcopy(invoice_dict()))
     for key, value in overrides.items():
-        if key in direct_fields:
-            data[key] = value
-        else:
-            data[key] = value
-    if "lines" in overrides and all(isinstance(x, Line) for x in overrides["lines"]):
-        invoice = Invoice.from_dict({k: v for k, v in data.items() if k != "lines"} | {"lines": []})
-        invoice.lines = overrides["lines"]
-        invoice.__post_init__()
-        return invoice
-    return Invoice.from_dict(data)
+        setattr(invoice, key, value)
+    invoice.__post_init__()
+    return invoice
 
 
 def test_french_peppol_profiles_are_serialized():
