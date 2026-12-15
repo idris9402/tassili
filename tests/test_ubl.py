@@ -981,8 +981,8 @@ def test_vat_breakdown_does_not_double_count_line_allowances():
     invoice.lines[0].allowances = [AllowanceCharge(amount=10, charge_indicator=False, vat_rate=20, vat_category="S", reason="Discount")]
     assert invoice.lines[0].net == 190
     breakdown = invoice.vat_breakdown()
-    assert breakdown[("S", 20)]["base"] == 90
-    assert breakdown[("S", 20)]["tax"] == 18
+    assert breakdown[("S", 20)]["base"] == 190
+    assert breakdown[("S", 20)]["tax"] == 38
 
 
 def test_vat_category_o_has_zero_tax():
@@ -1117,7 +1117,7 @@ def test_swedish_f_skatt_registration_text_is_enforced():
     inv = Invoice(number="F-SKATT", issue_date=date(2026, 12, 14), seller=seller, buyer=buyer,
                   lines=[Line(description="Item", quantity=Decimal("1"), unit_price=Decimal("100"), vat_rate=Decimal("25"))],
                   buyer_reference="REF", profile="peppol")
-    xml = to_ubl(inv)
+    xml = to_ubl(inv).decode("utf-8")
     assert "Godkänd för F-skatt" in xml
     bad = Party(name="Seller", country="SE", vat_id="SE556016068001",
                 siren="5560160680", tax_registration_identifier="Wrong",
