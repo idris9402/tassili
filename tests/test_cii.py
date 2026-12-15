@@ -160,3 +160,21 @@ def test_cii_serializes_vat_exemption_reason_code_without_text():
     xml = to_cii(invoice).decode("utf-8")
     assert "<ram:ExemptionReasonCode>VATEX-EU-G</ram:ExemptionReasonCode>" in xml
     assert "<ram:ExemptionReason>VATEX-EU-G</ram:ExemptionReason>" not in xml
+
+
+def test_cii_trade_tax_children_follow_schema_order():
+    """The CII XSD is order-sensitive: ExemptionReason before BasisAmount, ExemptionReasonCode after CategoryCode."""
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+
+    for reason, expect in (("VATEX-EU-G", ["CalculatedAmount", "TypeCode", "BasisAmount", "CategoryCode", "ExemptionReasonCode"]),
+                           ("Export outside the EU", ["CalculatedAmount", "TypeCode", "ExemptionReason", "BasisAmount", "CategoryCode"])):
+        invoice = peppol_invoice()
+        invoice.lines[0].vat_category = "G"
+        invoice.lines[0].vat_rate = 0
+        invoice.vat_exemption_reason = reason
+        root = ET.fromstring(to_cii(invoice))
+        tax = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax", NS)
+        tags = [c.tag.split("}")[1] for c in tax]
+        assert tags[:len(expect)] == expect, tags
+        assert tags[-1] == "RateApplicablePercent"

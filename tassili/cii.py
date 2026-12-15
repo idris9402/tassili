@@ -240,44 +240,47 @@ def to_cii(inv: Invoice) -> bytes:
         _cii_allowance_charge(st, ac, include_tax=True)
 
     for (cat, rate), g in inv.vat_breakdown().items():
-        t = _el(st, "ram:ApplicableTradeTax")
-        _el(t, "ram:CalculatedAmount", g["tax"])
-        _el(t, "ram:TypeCode", "VAT")
-        _el(t, "ram:BasisAmount", g["base"])
+        reason_text, reason_code = None, None
         if cat in EXEMPT_CATEGORIES:
             reason = (inv.exemption_text or "").strip()
             if not reason:
                 raise ValueError(f"VAT category {cat} requires an exemption reason")
-            expected = {
-                "AE": "Reverse charge",
-                "K": "Intra-community supply",
-                "G": "Export outside the EU",
-                "O": "Not subject to VAT",
-            }
-            if cat in expected and reason.casefold() != expected[cat].casefold():
-                raise ValueError(
-                    f"VAT category {cat} requires exemption reason '{expected[cat]}'"
-                )
             vat_ex_codes = {
                 "VATEX-EU-G": "G", "VATEX-EU-O": "O",
                 "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
                 "VATEX-EU-D": "E", "VATEX-EU-F": "E",
                 "VATEX-EU-I": "E", "VATEX-EU-J": "E",
             }
-            reason_code = reason.upper()
-            if reason_code in vat_ex_codes:
+            expected = {
+                "AE": "Reverse charge",
+                "K": "Intra-community supply",
+                "G": "Export outside the EU",
+                "O": "Not subject to VAT",
+            }
+            if reason.upper() in vat_ex_codes:
+                reason_code = reason.upper()
                 if vat_ex_codes[reason_code] != cat:
                     raise ValueError(
                         f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason_code]}"
                     )
-                _el(t, "ram:ExemptionReasonCode", reason_code)
             else:
                 if cat in expected and reason.casefold() != expected[cat].casefold():
                     raise ValueError(
                         f"VAT category {cat} requires exemption reason '{expected[cat]}'"
                     )
-                _el(t, "ram:ExemptionReason", reason)
+                reason_text = reason
+        # CII D16B sequence inside ApplicableTradeTax:
+        # CalculatedAmount, TypeCode, ExemptionReason, BasisAmount, CategoryCode,
+        # ExemptionReasonCode, RateApplicablePercent
+        t = _el(st, "ram:ApplicableTradeTax")
+        _el(t, "ram:CalculatedAmount", g["tax"])
+        _el(t, "ram:TypeCode", "VAT")
+        if reason_text:
+            _el(t, "ram:ExemptionReason", reason_text)
+        _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
+        if reason_code:
+            _el(t, "ram:ExemptionReasonCode", reason_code)
         if cat != "O":
             _el(t, "ram:RateApplicablePercent", _rate(rate))
     if inv.due_date or inv.payment_terms:
