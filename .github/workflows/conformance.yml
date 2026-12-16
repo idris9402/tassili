@@ -149,8 +149,8 @@ jobs:
 
       - name: Compile and run Peppol Schematron
         run: |
-          git clone --depth 1 --branch 2026-Q4-MR --single-branch https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
-          test "$(git -C peppol rev-parse HEAD)" = "c4277579a9a73398e92e098405a6dd8c6e3f4a6d"
+          git clone --depth 1 --branch 3.1.0 --single-branch https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
+          test "$(git -C peppol rev-parse HEAD)" = "35f81dfd97a01043af84e4c546686fd6ff824877"
           git -C peppol log -1 --format='Peppol pin: %H %cd %s'
           git clone -q --bare https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol-all.git
           git -C peppol-all.git for-each-ref --sort=-creatordate --count=15 --format='REF %(refname:short) %(objectname) %(creatordate:short)' refs/tags refs/heads
