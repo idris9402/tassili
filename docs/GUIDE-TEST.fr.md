@@ -37,8 +37,19 @@ Copiez `examples/facture.json`, modifiez-le, puis lancez `tassili check` et `tas
 |---|---|
 | Avoir | `"type_code": "381"` |
 | Plusieurs taux de TVA | un `"vat_rate"` différent par ligne (20, 10, 5.5, 2.1) |
-| Exonération, autoliquidation | `"vat_category": "E"` ou `"AE"`, `"vat_rate": 0`, et la mention légale dans `"note"` |
+| Exonération, autoliquidation | `"vat_category": "E"`, `"AE"`, `"K"`, `"G"` ou `"O"`, `"vat_rate": 0`, et la mention légale dans `"vat_exemption_reason"` (ou `"note"`) |
+| Remise ou frais au niveau document | `"allowances"` / `"charges"` (champ `"charge_indicator"` : `false` pour une remise, `true` pour des frais) |
+| Envoi via Peppol | `"profile": "peppol"`, avec `"buyer_reference"` ou `"order_reference"` et les identifiants d'adresse électronique (voir `examples/peppol.json`) ; sortie UBL avec `--format ubl` |
 | Beaucoup de factures | `tassili batch factures.csv --seller vendeur.json -o out/` (modèle : `examples/factures.csv`) |
+
+### Règles strictes à connaître
+
+Tassili refuse maintenant des cas que les règles EN 16931 et Peppol (BIS Billing 3.1.0) interdisent. Si un message d'erreur apparaît, c'est probablement voulu :
+
+- catégorie de TVA `O` (hors champ) : aucun n° de TVA du vendeur ni de l'acheteur, mais le vendeur doit avoir un identifiant d'enregistrement (SIREN) ;
+- un code d'exonération `VATEX-EU-...` doit correspondre à la catégorie de TVA de la ligne ;
+- Peppol : motifs de remise limités à la liste Peppol, n° de TVA belges et luxembourgeois vérifiés (clé de contrôle), types 326/384/389 limités à l'Allemagne et à la Slovaquie ;
+- paiement : un IBAN n'est obligatoire que pour un virement (code 30 ou 58).
 
 Pour valider le XML contre les artefacts officiels (XSD, EN 16931, Peppol), voir le README, section validation. Un résultat `INVALID` est affiché si une étape obligatoire n'a pas été exécutée : un XML bien formé n'est jamais présenté comme conforme.
 
@@ -49,7 +60,7 @@ Pour valider le XML contre les artefacts officiels (XSD, EN 16931, Peppol), voir
 3. Un message d'erreur peu clair.
 4. Ce que vos clients attendent en entrée (Excel, CSV, export de leur logiciel).
 
-Des cas types fictifs sont dans `examples/cas-types/` (franchise en base, plusieurs taux de TVA, facture finale après acompte, facture déjà réglée, avoir 381 avec référence). Pas encore gérés : la facture d'acompte elle-même et l'avoir 503. Dites-nous si c'est bloquant.
+Des cas types fictifs sont dans `examples/cas-types/` (franchise en base, plusieurs taux de TVA, facture finale après acompte, facture déjà réglée, avoir 381 avec référence). Dans la validation automatique du projet, les XML CII sont contrôlés contre le schéma officiel et les règles EN 16931 ; les règles Peppol complètes ne sont exécutées que sur un exemple UBL. Pas encore gérés : la facture d'acompte elle-même et l'avoir 503. Dites-nous si c'est bloquant.
 
 ## 5. Envoyer un retour
 
