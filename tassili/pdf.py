@@ -249,5 +249,5 @@ def extract_xml(pdf_bytes: bytes) -> bytes | None:
 
 def make_facturx(inv: Invoice, xml: bytes | None = None) -> bytes:
     """Factur-X PDF for *inv* (XML generated with :func:`tassili.to_cii` if omitted)."""
-    xml = xml if xml is not None else to_cii(inv)
+    xml = xml if xml is not None else to_cii(inv, peppol_context=False)
     return embed_facturx(render_pdf(inv), xml, title=f"Facture {inv.number}", author=inv.seller.name)

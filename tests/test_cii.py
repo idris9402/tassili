@@ -359,3 +359,15 @@ def test_spanish_vatex_codes_must_match_category():
     for fn in (to_cii, to_ubl):
         with pytest.raises(ValueError, match="requires VAT category"):
             fn(peppol_invoice(lines=[dict(line, vat_category="E")], vat_exemption_reason="VATEX-ES-N1"))
+
+
+def test_peppol_cii_carries_peppol_context_but_facturx_does_not():
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+    inv = peppol_invoice()
+    ctx = ET.fromstring(to_cii(inv)).find("rsm:ExchangedDocumentContext", NS)
+    assert [c.tag.split("}")[1] for c in ctx] == ["BusinessProcessSpecifiedDocumentContextParameter",
+                                                  "GuidelineSpecifiedDocumentContextParameter"]
+    assert ctx.find("ram:GuidelineSpecifiedDocumentContextParameter/ram:ID", NS).text.endswith("peppol.eu:2017:poacc:billing:3.0")
+    plain = ET.fromstring(to_cii(inv, peppol_context=False)).find("rsm:ExchangedDocumentContext", NS)
+    assert plain.find("ram:GuidelineSpecifiedDocumentContextParameter/ram:ID", NS).text == "urn:cen.eu:en16931:2017"
