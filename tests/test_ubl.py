@@ -1019,10 +1019,10 @@ def test_standard_vat_category_rejects_zero_rate():
 
 
 @pytest.mark.parametrize(("category", "seller_vat", "buyer_vat"), [
-    ("E", None, "BE0123456789"),
-    ("G", None, "BE0123456789"),
-    ("K", "BE0123456789", None),
-    ("AE", None, "BE0123456789"),
+    ("E", None, "BE0123456749"),
+    ("G", None, "BE0123456749"),
+    ("K", "BE0123456749", None),
+    ("AE", None, "BE0123456749"),
 ])
 def test_peppol_special_vat_categories_require_identifiers(category, seller_vat, buyer_vat):
     invoice = inv()
@@ -1038,8 +1038,8 @@ def test_peppol_special_vat_categories_require_identifiers(category, seller_vat,
 def test_peppol_k_requires_delivery_date_and_country():
     invoice = inv()
     invoice.profile = "peppol"
-    invoice.seller.vat_id = "BE0123456789"
-    invoice.buyer.vat_id = "BE9876543210"
+    invoice.seller.vat_id = "BE0123456749"
+    invoice.buyer.vat_id = "BE0000000097"
     invoice.lines[0].vat_category = "K"
     invoice.lines[0].vat_rate = 0
     with pytest.raises(ValueError, match="VAT category K"):
@@ -1051,7 +1051,7 @@ def test_peppol_o_rejects_vat_identifiers():
     invoice.profile = "peppol"
     invoice.lines[0].vat_category = "O"
     invoice.lines[0].vat_rate = 0
-    invoice.seller.vat_id = "BE0123456789"
+    invoice.seller.vat_id = "BE0123456749"
     with pytest.raises(ValueError, match="VAT category O"):
         to_ubl(invoice)
 

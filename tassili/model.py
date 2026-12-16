@@ -122,6 +122,14 @@ def validate_peppol_vat_id(vat_id: str) -> str:
         return value
     if prefix not in VALID_COUNTRY_CODES:
         raise ValueError("VAT identifier has an invalid country prefix")
+    digits = value[2:]
+    if prefix == "BE":  # PEPPOL-COMMON-R062: 10 digits, leading 0 or 1, mod-97 check on the last two
+        if not (digits.isdigit() and len(digits) == 10 and digits[0] in "01"
+                and 97 - int(digits[:8]) % 97 == int(digits[8:])):
+            raise ValueError("invalid Belgian VAT number (PEPPOL-COMMON-R062)")
+    elif prefix == "LU":  # PEPPOL-COMMON-R058: 8 digits, last two = first six mod 89
+        if not (digits.isdigit() and len(digits) == 8 and int(digits[:6]) % 89 == int(digits[6:])):
+            raise ValueError("invalid Luxembourg VAT number (PEPPOL-COMMON-R058)")
     return value
 
 # Peppol CEF Electronic Address Scheme (EAS) codelist.

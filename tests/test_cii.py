@@ -321,3 +321,12 @@ def test_peppol_restricted_type_codes_by_country():
         for code in ("326", "389", "384"):
             with pytest.raises(ValueError, match="P0112"):
                 fn(peppol_invoice(type_code=code))
+
+
+def test_peppol_be_and_lu_vat_checksums():
+    from tassili.model import validate_peppol_vat_id
+    assert validate_peppol_vat_id("BE0123456749") == "BE0123456749"   # 97 - 01234567 % 97 = 49
+    assert validate_peppol_vat_id("LU15027442") == "LU15027442"        # 150274 % 89 = 42
+    for bad in ("BE0123456748", "BE2123456749", "LU15027443", "LU1502744"):
+        with pytest.raises(ValueError):
+            validate_peppol_vat_id(bad)
