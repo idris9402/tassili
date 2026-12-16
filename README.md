@@ -4,7 +4,7 @@
 
 ## Tassili in English
 
-Tassili is an open-source Python engine to **check invoice data and generate European e-invoices**: EN 16931 XML in **UBL 2.1** and **UN/CEFACT CII**, and **Factur-X** PDF (a PDF with the XML embedded). It starts with France: SIREN, French VAT number, VAT rates and categories. The invoice model supports international parties, but country-specific rules beyond France are not done yet.
+Tassili is an open-source Python engine to **check invoice data and generate European e-invoices**: EN 16931 XML in **UBL 2.1** and **UN/CEFACT CII**, and **Factur-X** PDF (a PDF with the XML embedded). It starts with France (SIREN, French VAT number, VAT rates and categories) and supports the **Peppol BIS Billing 3.1.0** profile (`"profile": "peppol"`) in both syntaxes, with the main Peppol country checks (DK, SE, SK, BE, LU, DE and others). Country rules are not exhaustive.
 
 ### What it does
 
@@ -41,6 +41,12 @@ cii_xml = to_cii(inv)            # bytes
 ubl_xml = to_ubl(inv)            # bytes
 ```
 
+### For developers testing it
+
+- **Peppol conformance in CI**: generated UBL and CII samples for every VAT category (S, Z, E, AE, K, G, O; invoice and credit note) are checked against the official XSD, the EN 16931 Schematron and the Peppol 3.1.0 Schematron. See `.github/workflows/conformance.yml`.
+- **Known limits**: Peppol Schematron runs on generated samples, not on your own data, so run `tassili validate` with the official artifacts on your cases. Deposit invoices and 503 credit notes are not supported. Some Peppol 3.1.0 country rules (for example Slovak ones) are warnings only. The Spanish VATEX category mapping is our reading of the code list.
+- **Feedback**: open an issue with an anonymised invoice that Tassili refuses or renders wrongly. Strict refusals are often intended (for example VAT category O with a VAT number); the error message names the rule.
+
 ### What it is not
 
 - It **does not send invoices**. Legal transmission goes through an approved platform; always check with your accountant.
@@ -72,7 +78,7 @@ Les artefacts officiels sont récupérés séparément par la CI ; ils ne sont p
 - Calcul exact des totaux avec Decimal
 - Génération CII EN 16931
 - Génération UBL 2.1 Invoice / CreditNote
-- Support du profil Peppol dans le générateur UBL
+- Profil Peppol BIS Billing 3.1.0 en UBL et en CII (identifiants de processus et de personnalisation, contrôles pays)
 - Validation UBL et CII : XML → XSD → EN 16931 → Peppol
 - Rapport CLI ou JSON avec identifiants de règles
 - PDF Factur-X avec XML embarqué
