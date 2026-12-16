@@ -34,6 +34,13 @@ VATEX_CATEGORY = {   # VATEX code (BT-121) -> the only VAT category (BT-118) it 
     "VATEX-EU-G": "G", "VATEX-EU-O": "O", "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
     "VATEX-EU-D": "E", "VATEX-EU-F": "E", "VATEX-EU-I": "E", "VATEX-EU-J": "E",
 }
+# Peppol 3.1.0 Spanish codes: "exempt" grounds -> category E, "not subject" (N1, N2) -> category O.
+VATEX_CATEGORY.update({code: "E" for code in (
+    "VATEX-ES-IGIC1TR", "VATEX-ES-IGIC11", "VATEX-ES-IGIC12", "VATEX-ES-IGIC13", "VATEX-ES-IGIC25",
+    "VATEX-ES-IGIC47", "VATEX-ES-IGIC90", "VATEX-ES-IPSI7", "VATEX-ES-IPSI8", "VATEX-ES-IVA20",
+    "VATEX-ES-IVA21", "VATEX-ES-IVA22", "VATEX-ES-IVA23/24", "VATEX-ES-IVA25", "VATEX-ES-IVA140BIS",
+    "VATEX-ES-OTROS")})
+VATEX_CATEGORY.update({"VATEX-ES-N1": "O", "VATEX-ES-N2": "O"})
 DEFAULT_EXEMPTION_TEXT = {"AE": "Reverse charge", "K": "Intra-community supply",
                           "G": "Export outside the EU", "O": "Not subject to VAT"}
 
