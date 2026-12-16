@@ -134,6 +134,14 @@ def validate(inv: Invoice, profile: Optional[str] = None) -> dict:
         warnings.append("Le montant déjà payé dépasse le total TTC : le net à payer sera négatif")
     if inv.type_code == "381" and not inv.preceding_invoice:
         warnings.append("Avoir sans référence à la facture d'origine (preceding_invoice, BT-25)")
+    if peppol and inv.seller.country == "SK" and inv.buyer.country == "SK":
+        # Peppol 3.1.0 SK-R-001..007 (warnings now, fatal from May 2027)
+        if inv.type_code == "384" and not inv.preceding_invoice:
+            warnings.append("SK-R-001 : facture corrective (384) slovaque sans référence à la facture précédente (BG-3)")
+        for role, party, ids in (("vendeur", inv.seller, "SK-R-002/003/004"), ("acheteur", inv.buyer, "SK-R-005/006/007")):
+            missing = [n for n, v in (("adresse", party.address), ("ville", party.city), ("code postal", party.postcode)) if not (v or "").strip()]
+            if missing:
+                warnings.append(f"{ids} : {role} slovaque, champs d'adresse manquants : {', '.join(missing)}")
     if inv.preceding_invoice_date and not inv.preceding_invoice:
         errors.append("preceding_invoice_date est renseignée sans preceding_invoice")
 

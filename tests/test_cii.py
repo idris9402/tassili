@@ -51,6 +51,8 @@ def test_peppol_cii_omits_vat_rate_for_category_o():
     invoice.lines[0].vat_category = "O"
     invoice.lines[0].vat_rate = 0
     invoice.vat_exemption_reason = "Not subject to VAT"
+    invoice.seller.vat_id = invoice.buyer.vat_id = None  # BR-O-02
+    invoice.seller.siren = "732829320"
     root = ET.fromstring(to_cii(invoice))
     ns = {"ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"}
     rates = root.findall(".//ram:ApplicableTradeTax/ram:RateApplicablePercent", ns)
@@ -150,3 +152,196 @@ def test_cii_serializes_actual_delivery_date():
     assert "<ram:ActualDeliverySupplyChainEvent>" in xml
     assert "<ram:OccurrenceDateTime>" in xml
     assert '<udt:DateTimeString format="102">20261215</udt:DateTimeString>' in xml
+
+
+def test_cii_serializes_vat_exemption_reason_code_without_text():
+    invoice = peppol_invoice()
+    invoice.lines[0].vat_category = "G"
+    invoice.lines[0].vat_rate = 0
+    invoice.vat_exemption_reason = "VATEX-EU-G"
+    xml = to_cii(invoice).decode("utf-8")
+    assert "<ram:ExemptionReasonCode>VATEX-EU-G</ram:ExemptionReasonCode>" in xml
+    assert "<ram:ExemptionReason>VATEX-EU-G</ram:ExemptionReason>" not in xml
+
+
+def test_cii_trade_tax_children_follow_schema_order():
+    """The CII XSD is order-sensitive: ExemptionReason before BasisAmount, ExemptionReasonCode after CategoryCode."""
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+
+    for reason, expect in (("VATEX-EU-G", ["CalculatedAmount", "TypeCode", "BasisAmount", "CategoryCode", "ExemptionReasonCode"]),
+                           ("Export outside the EU", ["CalculatedAmount", "TypeCode", "ExemptionReason", "BasisAmount", "CategoryCode"])):
+        invoice = peppol_invoice()
+        invoice.lines[0].vat_category = "G"
+        invoice.lines[0].vat_rate = 0
+        invoice.vat_exemption_reason = reason
+        root = ET.fromstring(to_cii(invoice))
+        tax = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax", NS)
+        tags = [c.tag.split("}")[1] for c in tax]
+        assert tags[:len(expect)] == expect, tags
+        assert tags[-1] == "RateApplicablePercent"
+
+
+def test_cii_full_invoice_follows_d16b_sequences():
+    """Full-featured invoice: every complex element must respect the D16B sequence (XSD is order-sensitive)."""
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+
+    invoice = peppol_invoice(
+        tax_currency="SEK", tax_vat_amount=200,
+        due_date="2027-01-13", payment_terms="Net 30",
+        payment_iban="FR7630006000011234567890189", payment_id="PAY-1", payment_bic="AGRIFRPP",
+        allowances=[{"amount": 5, "charge_indicator": False, "vat_rate": 20, "reason": "Promo", "reason_code": "95"}],
+        charges=[{"amount": 3, "charge_indicator": True, "vat_rate": 20, "reason": "Freight", "reason_code": "FC"}],
+    )
+    invoice.lines[0].gross_price = 110
+    root = ET.fromstring(to_cii(invoice))
+
+    def order(path):
+        node = root.find(path, NS)
+        return [c.tag.split("}")[1] for c in node]
+
+    def assert_subsequence(actual, expected):
+        pos = [actual.index(t) for t in expected if t in actual]
+        assert pos == sorted(pos), actual
+
+    base = "rsm:SupplyChainTradeTransaction/"
+    assert_subsequence(order(base + "ram:ApplicableHeaderTradeSettlement"), [
+        "PaymentReference", "TaxCurrencyCode", "InvoiceCurrencyCode",
+        "SpecifiedTradeSettlementPaymentMeans", "ApplicableTradeTax",
+        "SpecifiedTradeAllowanceCharge", "SpecifiedTradePaymentTerms",
+        "SpecifiedTradeSettlementHeaderMonetarySummation"])
+    assert_subsequence(order(base + "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradePaymentTerms"),
+                       ["Description", "DueDateDateTime"])
+    ms = base + "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementHeaderMonetarySummation"
+    assert_subsequence(order(ms), ["LineTotalAmount", "ChargeTotalAmount", "AllowanceTotalAmount",
+                                   "TaxBasisTotalAmount", "TaxTotalAmount", "GrandTotalAmount", "DuePayableAmount"])
+    line = base + "ram:IncludedSupplyChainTradeLineItem/ram:SpecifiedLineTradeAgreement"
+    assert_subsequence(order(line), ["GrossPriceProductTradePrice", "NetPriceProductTradePrice"])
+    assert_subsequence(order(line + "/ram:GrossPriceProductTradePrice/ram:AppliedTradeAllowanceCharge"),
+                       ["ChargeIndicator", "BasisAmount", "ActualAmount"])
+    for ac in root.findall(base + "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeAllowanceCharge", NS):
+        assert_subsequence([c.tag.split("}")[1] for c in ac],
+                           ["ChargeIndicator", "CalculationPercent", "BasisAmount", "ActualAmount",
+                            "ReasonCode", "Reason", "CategoryTradeTax"])
+
+
+def test_peppol_rejects_non_peppol_allowance_reason_code():
+    from tassili import to_ubl
+    bad = {"amount": 5, "charge_indicator": False, "vat_rate": 20, "reason": "x", "reason_code": "ZZ9"}
+    for fn in (to_cii, to_ubl):
+        with pytest.raises(ValueError, match="allowance reason_code"):
+            fn(peppol_invoice(allowances=[bad]))
+    ok = dict(bad, reason_code="95")
+    to_cii(peppol_invoice(allowances=[ok]))
+    with pytest.raises(ValueError, match="charge reason_code"):
+        to_cii(peppol_invoice(charges=[dict(bad, charge_indicator=True, reason_code="toolong")]))
+
+
+VAT_CASES = [
+    ("S", 20, None), ("Z", 0, None), ("E", 0, "Exempt under art. 261"),
+    ("AE", 0, "VATEX-EU-AE"), ("K", 0, "VATEX-EU-IC"), ("G", 0, "VATEX-EU-G"), ("O", 0, "Not subject to VAT"),
+]
+
+
+@pytest.mark.parametrize("cat,rate,reason", VAT_CASES)
+@pytest.mark.parametrize("credit", [False, True])
+def test_cii_vat_categories_totals_match_ubl_and_model(cat, rate, reason, credit):
+    import xml.etree.ElementTree as ET
+    from decimal import Decimal
+    from tassili import to_ubl
+    from tassili.cii import NS
+
+    extra = {"type_code": "381"} if credit else {}
+    invoice = peppol_invoice(
+        lines=[{"description": "Item", "quantity": 3, "unit_price": "33.33", "vat_rate": rate, "vat_category": cat}],
+        vat_exemption_reason=reason,
+        allowances=[{"amount": 5, "charge_indicator": False, "vat_rate": rate, "vat_category": cat, "reason": "Promo", "reason_code": "95"}],
+        charges=[{"amount": 2, "charge_indicator": True, "vat_rate": rate, "vat_category": cat, "reason": "Freight", "reason_code": "FC"}],
+        **extra,
+    )
+    if cat == "O":
+        invoice.seller.vat_id = invoice.buyer.vat_id = None
+        invoice.seller.siren = "732829320"
+    if cat == "K":
+        invoice.actual_delivery_date = invoice.issue_date
+        invoice.delivery_country = "BE"
+    root = ET.fromstring(to_cii(invoice))
+    st = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement", NS)
+    tax = st.find("ram:ApplicableTradeTax", NS)
+    basis = Decimal(tax.find("ram:BasisAmount", NS).text)
+    calc = Decimal(tax.find("ram:CalculatedAmount", NS).text)
+    assert tax.find("ram:CategoryCode", NS).text == cat
+    ms = st.find("ram:SpecifiedTradeSettlementHeaderMonetarySummation", NS)
+    assert Decimal(ms.find("ram:TaxBasisTotalAmount", NS).text) == basis
+    assert Decimal(ms.find("ram:TaxTotalAmount", NS).text) == calc
+    assert Decimal(ms.find("ram:GrandTotalAmount", NS).text) == basis + calc
+    # line 99.99 - 5 + 2 = 96.99 taxable base; matches the internal model and UBL
+    assert basis == Decimal("96.99")
+    assert calc == (basis * Decimal(rate) / 100).quantize(Decimal("0.01"))
+    ubl = ET.fromstring(to_ubl(invoice))
+    ns = {"cbc": "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2",
+          "cac": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"}
+    assert Decimal(ubl.find("cac:TaxTotal/cbc:TaxAmount", ns).text) == calc
+    assert Decimal(ubl.find("cac:TaxTotal/cac:TaxSubtotal/cbc:TaxableAmount", ns).text) == basis
+
+
+def test_vat_category_o_rejects_vat_identifiers():
+    from tassili import to_ubl
+    for fn in (to_cii, to_ubl):
+        invoice = peppol_invoice(lines=[{"description": "Item", "quantity": 1, "unit_price": 10, "vat_rate": 0, "vat_category": "O"}],
+                                 vat_exemption_reason="Not subject to VAT")
+        with pytest.raises(ValueError, match="BR-O-02"):
+            fn(invoice)
+
+
+def test_cii_ship_to_precedes_delivery_event():
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+    invoice = peppol_invoice(actual_delivery_date="2026-12-14", delivery_country="BE", delivery_city="Brussels")
+    root = ET.fromstring(to_cii(invoice))
+    d = root.find("rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery", NS)
+    assert [c.tag.split("}")[1] for c in d] == ["ShipToTradeParty", "ActualDeliverySupplyChainEvent"]
+
+
+def test_cii_cash_payment_without_account_is_valid_and_credit_transfer_needs_one():
+    import xml.etree.ElementTree as ET
+    from tassili.cii import NS
+    root = ET.fromstring(to_cii(peppol_invoice(payment_means_code="10", payment_id="CASH-1")))
+    pm = root.find(".//ram:SpecifiedTradeSettlementPaymentMeans", NS)
+    assert pm.find("ram:TypeCode", NS).text == "10"
+    assert pm.find("ram:PayeePartyCreditorFinancialAccount", NS) is None
+    with pytest.raises(ValueError, match="payment_iban"):
+        to_cii(peppol_invoice(payment_means_code="58", payment_id="X"))
+
+
+def test_peppol_restricted_type_codes_by_country():
+    from tassili import to_ubl
+    for fn in (to_cii, to_ubl):
+        for code in ("326", "389", "384"):
+            with pytest.raises(ValueError, match="P0112"):
+                fn(peppol_invoice(type_code=code))
+
+
+def test_peppol_be_and_lu_vat_checksums():
+    from tassili.model import validate_peppol_vat_id
+    assert validate_peppol_vat_id("BE0123456749") == "BE0123456749"   # 97 - 01234567 % 97 = 49
+    assert validate_peppol_vat_id("LU15027442") == "LU15027442"        # 150274 % 89 = 42
+    for bad in ("BE0123456748", "BE2123456749", "LU15027443", "LU1502744"):
+        with pytest.raises(ValueError):
+            validate_peppol_vat_id(bad)
+
+
+def test_slovak_domestic_peppol_warnings_sk_r():
+    from tassili.validate import validate
+    inv = peppol_invoice(type_code="384")
+    inv.seller.country = inv.buyer.country = "SK"
+    inv.seller.vat_id, inv.buyer.vat_id = "SK2020123456", "SK2020654321"
+    text = " ".join(validate(inv, "peppol")["warnings"])
+    for rule in ("SK-R-001", "SK-R-002/003/004", "SK-R-005/006/007"):
+        assert rule in text
+    inv.preceding_invoice = "INV-0"
+    for p in (inv.seller, inv.buyer):
+        p.address, p.city, p.postcode = "Main 1", "Bratislava", "81101"
+    text = " ".join(validate(inv, "peppol")["warnings"])
+    assert "SK-R" not in text

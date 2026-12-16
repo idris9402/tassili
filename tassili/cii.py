@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers, EXEMPT_CATEGORIES, VATEX_CATEGORY, DEFAULT_EXEMPTION_TEXT, validate_peppol_type_code_countries
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -13,7 +13,6 @@ for _p, _u in NS.items():
     ET.register_namespace(_p, _u)
 
 PROFILE_EN16931 = "urn:cen.eu:en16931:2017"
-EXEMPT_CATEGORIES = {"E", "AE", "K", "G", "O"}   # categories that need an exemption reason
 
 
 def _q(tag: str) -> str:
@@ -97,6 +96,7 @@ def _cii_allowance_charge(parent, ac, include_tax=True):
 
 def to_cii(inv: Invoice) -> bytes:
     peppol = inv.profile == "peppol"
+    validate_vat_category_o_identifiers(inv)
     if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK":
         if not inv.seller.siren:
             raise ValueError("Danish supplier requires a CVR legal identifier")
@@ -107,6 +107,8 @@ def to_cii(inv: Invoice) -> bytes:
         validate_peppol_scheme_identifier(inv.buyer.siren, "0184")
     if peppol:
         validate_swedish_domestic_vat_rates(inv)
+        validate_peppol_allowance_charge_reason_codes(inv)
+        validate_peppol_type_code_countries(inv)
         if not inv.buyer_reference and not inv.order_reference:
             raise ValueError("Peppol requires buyer_reference or order_reference")
         for role, party in (("seller", inv.seller), ("buyer", inv.buyer)):
@@ -150,10 +152,7 @@ def to_cii(inv: Invoice) -> bytes:
                 if ln.item_classification_version not in {"19.05.01", "19.0501", "26.08.01", "26.0801"}:
                     raise ValueError("DK-R-003 requires UNSPSC version 19.05.01 or 26.08.01")
         agr = _el(item, "ram:SpecifiedLineTradeAgreement")
-        net_price = _el(agr, "ram:NetPriceProductTradePrice")
-        _el(net_price, "ram:ChargeAmount", ln.unit_price)
-        if ln.price_base_quantity is not None:
-            _el(net_price, "ram:BasisQuantity", ln.price_base_quantity, unitCode=validate_unit_code(ln.price_base_unit or ln.unit))
+        # CII sequence: GrossPriceProductTradePrice, then NetPriceProductTradePrice
         if ln.gross_price is not None:
             discount = money(ln.gross_price - ln.unit_price)
             if discount > 0:
@@ -162,8 +161,12 @@ def to_cii(inv: Invoice) -> bytes:
                 applied = _el(gross, "ram:AppliedTradeAllowanceCharge")
                 indicator = _el(applied, "ram:ChargeIndicator")
                 _el(indicator, "udt:Indicator", "false")
-                _el(applied, "ram:ActualAmount", discount)
                 _el(applied, "ram:BasisAmount", ln.gross_price)
+                _el(applied, "ram:ActualAmount", discount)
+        net_price = _el(agr, "ram:NetPriceProductTradePrice")
+        _el(net_price, "ram:ChargeAmount", ln.unit_price)
+        if ln.price_base_quantity is not None:
+            _el(net_price, "ram:BasisQuantity", ln.price_base_quantity, unitCode=validate_unit_code(ln.price_base_unit or ln.unit))
         _el(_el(item, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", ln.quantity, unitCode=validate_unit_code(ln.unit))
         st = _el(item, "ram:SpecifiedLineTradeSettlement")
         tax = _el(st, "ram:ApplicableTradeTax")
@@ -188,9 +191,6 @@ def to_cii(inv: Invoice) -> bytes:
     _party(agr, "ram:BuyerTradeParty", inv.buyer)
 
     delivery = _el(tx, "ram:ApplicableHeaderTradeDelivery")
-    if inv.actual_delivery_date:
-        event = _el(delivery, "ram:ActualDeliverySupplyChainEvent")
-        _date(event, "ram:OccurrenceDateTime", inv.actual_delivery_date)
     if any(
         value is not None
         for value in (
@@ -214,19 +214,31 @@ def to_cii(inv: Invoice) -> bytes:
         if inv.delivery_city:
             _el(addr, "ram:CityName", inv.delivery_city)
         _el(addr, "ram:CountryID", country_code)
+    # D16B sequence: ShipToTradeParty precedes ActualDeliverySupplyChainEvent
+    if inv.actual_delivery_date:
+        event = _el(delivery, "ram:ActualDeliverySupplyChainEvent")
+        _date(event, "ram:OccurrenceDateTime", inv.actual_delivery_date)
 
     st = _el(tx, "ram:ApplicableHeaderTradeSettlement")
     invoice_currency = validate_currency_code(inv.currency)
-    _el(st, "ram:InvoiceCurrencyCode", invoice_currency)
+    # CII sequence: PaymentReference, TaxCurrencyCode, InvoiceCurrencyCode, PaymentMeans,
+    # ApplicableTradeTax, allowances/charges, PaymentTerms, monetary summation, InvoiceReferencedDocument
+    if inv.payment_id and (inv.payment_iban or inv.payment_means_code or inv.payment_bic or inv.payment_proprietary_id):
+        _el(st, "ram:PaymentReference", inv.payment_id)
     if inv.tax_currency:
         _el(st, "ram:TaxCurrencyCode", validate_currency_code(inv.tax_currency))
+    _el(st, "ram:InvoiceCurrencyCode", invoice_currency)
     if inv.payment_iban or inv.payment_means_code or inv.payment_id or inv.payment_bic or inv.payment_proprietary_id:
-        if not inv.payment_iban and not inv.payment_proprietary_id:
+        for name in ("payment_iban", "payment_bic", "payment_proprietary_id", "payment_id"):
+            value = getattr(inv, name)
+            if value is not None and not str(value).strip():
+                raise ValueError(f"{name} must not be empty")
+        payment_code = validate_payment_means_code(inv.payment_means_code or "58")
+        # BR-61: an account identifier is only mandatory for credit transfers (30, 58)
+        if payment_code in {"30", "58"} and not inv.payment_iban and not inv.payment_proprietary_id:
             raise ValueError("CII payment means requires payment_iban or payment_proprietary_id")
         pm = _el(st, "ram:SpecifiedTradeSettlementPaymentMeans")
-        _el(pm, "ram:TypeCode", validate_payment_means_code(inv.payment_means_code or "58"))
-        if inv.payment_id:
-            _el(st, "ram:PaymentReference", inv.payment_id)
+        _el(pm, "ram:TypeCode", payment_code)
         if inv.payment_iban:
             _el(_el(pm, "ram:PayeePartyCreditorFinancialAccount"), "ram:IBANID", inv.payment_iban.replace(" ", ""))
         elif inv.payment_proprietary_id:
@@ -234,58 +246,57 @@ def to_cii(inv: Invoice) -> bytes:
         if inv.payment_bic:
             fi = _el(pm, "ram:PayeeSpecifiedCreditorFinancialInstitution")
             _el(fi, "ram:BICID", inv.payment_bic)
-    for ac in inv.allowances:
-        _cii_allowance_charge(st, ac, include_tax=True)
-    for ac in inv.charges:
-        _cii_allowance_charge(st, ac, include_tax=True)
 
     for (cat, rate), g in inv.vat_breakdown().items():
-        t = _el(st, "ram:ApplicableTradeTax")
-        _el(t, "ram:CalculatedAmount", g["tax"])
-        _el(t, "ram:TypeCode", "VAT")
-        _el(t, "ram:BasisAmount", g["base"])
+        reason_text, reason_code = None, None
         if cat in EXEMPT_CATEGORIES:
             reason = (inv.exemption_text or "").strip()
             if not reason:
                 raise ValueError(f"VAT category {cat} requires an exemption reason")
-            expected = {
-                "AE": "Reverse charge",
-                "K": "Intra-community supply",
-                "G": "Export outside the EU",
-                "O": "Not subject to VAT",
-            }
-            if cat in expected and reason.casefold() != expected[cat].casefold():
-                raise ValueError(
-                    f"VAT category {cat} requires exemption reason '{expected[cat]}'"
-                )
-            _el(t, "ram:ExemptionReason", reason)
-            vat_ex_codes = {
-                "VATEX-EU-G": "G", "VATEX-EU-O": "O",
-                "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
-                "VATEX-EU-D": "E", "VATEX-EU-F": "E",
-                "VATEX-EU-I": "E", "VATEX-EU-J": "E",
-            }
+            vat_ex_codes = VATEX_CATEGORY
+            expected = DEFAULT_EXEMPTION_TEXT
             if reason.upper() in vat_ex_codes:
-                if vat_ex_codes[reason.upper()] != cat:
+                reason_code = reason.upper()
+                if vat_ex_codes[reason_code] != cat:
                     raise ValueError(
-                        f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason.upper()]}"
+                        f"VAT exemption reason code {reason} requires VAT category {vat_ex_codes[reason_code]}"
                     )
-                _el(t, "ram:ExemptionReasonCode", reason.upper())
+            else:
+                if cat in expected and reason.casefold() != expected[cat].casefold():
+                    raise ValueError(
+                        f"VAT category {cat} requires exemption reason '{expected[cat]}'"
+                    )
+                reason_text = reason
+        # CII D16B sequence inside ApplicableTradeTax:
+        # CalculatedAmount, TypeCode, ExemptionReason, BasisAmount, CategoryCode,
+        # ExemptionReasonCode, RateApplicablePercent
+        t = _el(st, "ram:ApplicableTradeTax")
+        _el(t, "ram:CalculatedAmount", g["tax"])
+        _el(t, "ram:TypeCode", "VAT")
+        if reason_text:
+            _el(t, "ram:ExemptionReason", reason_text)
+        _el(t, "ram:BasisAmount", g["base"])
         _el(t, "ram:CategoryCode", validate_vat_category(cat))
+        if reason_code:
+            _el(t, "ram:ExemptionReasonCode", reason_code)
         if cat != "O":
             _el(t, "ram:RateApplicablePercent", _rate(rate))
+    for ac in inv.allowances:
+        _cii_allowance_charge(st, ac, include_tax=True)
+    for ac in inv.charges:
+        _cii_allowance_charge(st, ac, include_tax=True)
     if inv.due_date or inv.payment_terms:
         terms = _el(st, "ram:SpecifiedTradePaymentTerms")
-        if inv.due_date:
-            _date(terms, "ram:DueDateDateTime", inv.due_date)
         if inv.payment_terms:
             _el(terms, "ram:Description", inv.payment_terms)
+        if inv.due_date:
+            _date(terms, "ram:DueDateDateTime", inv.due_date)
     ms = _el(st, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
     _el(ms, "ram:LineTotalAmount", sum((ln.net for ln in inv.lines), money(0)))
-    if inv.allowances:
-        _el(ms, "ram:AllowanceTotalAmount", sum((ac.amount for ac in inv.allowances), money(0)))
     if inv.charges:
         _el(ms, "ram:ChargeTotalAmount", sum((ac.amount for ac in inv.charges), money(0)))
+    if inv.allowances:
+        _el(ms, "ram:AllowanceTotalAmount", sum((ac.amount for ac in inv.allowances), money(0)))
     _el(ms, "ram:TaxBasisTotalAmount", inv.total_net)
     _el(ms, "ram:TaxTotalAmount", inv.total_vat, currencyID=invoice_currency)
     if inv.tax_currency:

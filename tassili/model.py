@@ -1,4 +1,5 @@
 """European invoice data model (EN 16931 business terms)."""
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
@@ -26,6 +27,54 @@ PEPPOL_CREDIT_NOTE_TYPE_CODES = {"381", "396", "81", "83", "532"}
 
 def is_credit_note_type(type_code: str) -> bool:
     return str(type_code).strip() in PEPPOL_CREDIT_NOTE_TYPE_CODES
+
+
+EXEMPT_CATEGORIES = frozenset({"E", "AE", "K", "G", "O"})   # categories that need an exemption reason
+VATEX_CATEGORY = {   # VATEX code (BT-121) -> the only VAT category (BT-118) it is valid with
+    "VATEX-EU-G": "G", "VATEX-EU-O": "O", "VATEX-EU-IC": "K", "VATEX-EU-AE": "AE",
+    "VATEX-EU-D": "E", "VATEX-EU-F": "E", "VATEX-EU-I": "E", "VATEX-EU-J": "E",
+}
+DEFAULT_EXEMPTION_TEXT = {"AE": "Reverse charge", "K": "Intra-community supply",
+                          "G": "Export outside the EU", "O": "Not subject to VAT"}
+
+
+PEPPOL_ALLOWANCE_REASON_CODES = frozenset({
+    "41", "42", "60", "62", "63", "64", "65", "66", "67", "68", "70", "71",
+    "88", "95", "100", "102", "103", "104", "105",
+})  # UNCL5189 subset allowed by Peppol BIS Billing 3.0 (document/line allowance, BT-98/BT-140)
+
+
+def validate_peppol_allowance_charge_reason_codes(invoice) -> None:
+    """Peppol restricts allowance reason codes to a UNCL5189 subset; charge codes are UNCL7161 (2-3 alphanumerics)."""
+    for ac in list(invoice.allowances) + list(invoice.charges):
+        code = ac.reason_code
+        if not code:
+            continue
+        if ac.charge_indicator:
+            if not re.fullmatch(r"[A-Z0-9]{2,3}", code):
+                raise ValueError(f"charge reason_code {code!r} is not a UNCL7161 code")
+        elif code not in PEPPOL_ALLOWANCE_REASON_CODES:
+            raise ValueError(f"allowance reason_code {code!r} is not allowed by Peppol (UNCL5189 subset)")
+
+
+def validate_vat_category_o_identifiers(invoice) -> None:
+    """EN 16931 BR-O-02/03/04: with VAT category O no seller or buyer VAT identifier may be present."""
+    cats = {ln.vat_category for ln in invoice.lines}
+    cats.update(ac.vat_category for ac in list(invoice.allowances) + list(invoice.charges))
+    if "O" in cats and (invoice.seller.vat_id or invoice.buyer.vat_id):
+        raise ValueError("VAT category O (not subject to VAT) forbids seller and buyer VAT identifiers (BR-O-02..04)")
+    if not (invoice.seller.vat_id or invoice.seller.siren):
+        raise ValueError("seller needs a VAT identifier or legal registration identifier (BR-CO-26)")
+
+
+def validate_peppol_type_code_countries(invoice) -> None:
+    """Peppol rule P0112 (release 3.0.22): 384 only DE/DE or SK/SK; 326 and 389 only DE/DE."""
+    code = str(getattr(invoice, "type_code", "") or "")
+    pair = (invoice.seller.country, invoice.buyer.country)
+    if code in {"326", "389"} and pair != ("DE", "DE"):
+        raise ValueError(f"Peppol invoice type code {code} is only allowed between two German parties (PEPPOL-EN16931-P0112)")
+    if code == "384" and pair not in {("DE", "DE"), ("SK", "SK")}:
+        raise ValueError("Peppol invoice type code 384 is only allowed between two German or two Slovak parties (PEPPOL-EN16931-P0112)")
 
 
 def validate_peppol_type_code(type_code: str) -> str:
@@ -73,6 +122,14 @@ def validate_peppol_vat_id(vat_id: str) -> str:
         return value
     if prefix not in VALID_COUNTRY_CODES:
         raise ValueError("VAT identifier has an invalid country prefix")
+    digits = value[2:]
+    if prefix == "BE":  # PEPPOL-COMMON-R062: 10 digits, leading 0 or 1, mod-97 check on the last two
+        if not (digits.isdigit() and len(digits) == 10 and digits[0] in "01"
+                and 97 - int(digits[:8]) % 97 == int(digits[8:])):
+            raise ValueError("invalid Belgian VAT number (PEPPOL-COMMON-R062)")
+    elif prefix == "LU":  # PEPPOL-COMMON-R058: 8 digits, last two = first six mod 89
+        if not (digits.isdigit() and len(digits) == 8 and int(digits[:6]) % 89 == int(digits[6:])):
+            raise ValueError("invalid Luxembourg VAT number (PEPPOL-COMMON-R058)")
     return value
 
 # Peppol CEF Electronic Address Scheme (EAS) codelist.
