@@ -330,3 +330,18 @@ def test_peppol_be_and_lu_vat_checksums():
     for bad in ("BE0123456748", "BE2123456749", "LU15027443", "LU1502744"):
         with pytest.raises(ValueError):
             validate_peppol_vat_id(bad)
+
+
+def test_slovak_domestic_peppol_warnings_sk_r():
+    from tassili.validate import validate
+    inv = peppol_invoice(type_code="384")
+    inv.seller.country = inv.buyer.country = "SK"
+    inv.seller.vat_id, inv.buyer.vat_id = "SK2020123456", "SK2020654321"
+    text = " ".join(validate(inv, "peppol")["warnings"])
+    for rule in ("SK-R-001", "SK-R-002/003/004", "SK-R-005/006/007"):
+        assert rule in text
+    inv.preceding_invoice = "INV-0"
+    for p in (inv.seller, inv.buyer):
+        p.address, p.city, p.postcode = "Main 1", "Bratislava", "81101"
+    text = " ".join(validate(inv, "peppol")["warnings"])
+    assert "SK-R" not in text
