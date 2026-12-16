@@ -107,7 +107,7 @@ def require_admin(identity: Dict[str, Any]) -> None:
 
 app = FastAPI(
     title="Tassili API",
-    version="0.1.1",
+    version="0.2.0",
     description="European e-invoicing engine: EN 16931 / UBL / CII / Factur-X.",
 )
 
