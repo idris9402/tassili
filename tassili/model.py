@@ -67,6 +67,16 @@ def validate_vat_category_o_identifiers(invoice) -> None:
         raise ValueError("seller needs a VAT identifier or legal registration identifier (BR-CO-26)")
 
 
+def validate_peppol_type_code_countries(invoice) -> None:
+    """Peppol rule P0112 (release 3.0.22): 384 only DE/DE or SK/SK; 326 and 389 only DE/DE."""
+    code = str(getattr(invoice, "type_code", "") or "")
+    pair = (invoice.seller.country, invoice.buyer.country)
+    if code in {"326", "389"} and pair != ("DE", "DE"):
+        raise ValueError(f"Peppol invoice type code {code} is only allowed between two German parties (PEPPOL-EN16931-P0112)")
+    if code == "384" and pair not in {("DE", "DE"), ("SK", "SK")}:
+        raise ValueError("Peppol invoice type code 384 is only allowed between two German or two Slovak parties (PEPPOL-EN16931-P0112)")
+
+
 def validate_peppol_type_code(type_code: str) -> str:
     value = str(type_code).strip()
     if value not in PEPPOL_INVOICE_TYPE_CODES and value not in PEPPOL_CREDIT_NOTE_TYPE_CODES:

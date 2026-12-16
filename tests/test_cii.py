@@ -313,3 +313,11 @@ def test_cii_cash_payment_without_account_is_valid_and_credit_transfer_needs_one
     assert pm.find("ram:PayeePartyCreditorFinancialAccount", NS) is None
     with pytest.raises(ValueError, match="payment_iban"):
         to_cii(peppol_invoice(payment_means_code="58", payment_id="X"))
+
+
+def test_peppol_restricted_type_codes_by_country():
+    from tassili import to_ubl
+    for fn in (to_cii, to_ubl):
+        for code in ("326", "389", "384"):
+            with pytest.raises(ValueError, match="P0112"):
+                fn(peppol_invoice(type_code=code))

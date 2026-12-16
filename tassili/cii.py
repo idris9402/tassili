@@ -1,7 +1,7 @@
 """Generate UN/CEFACT CII XML (Factur-X / ZUGFeRD, EN 16931 profile)."""
 import xml.etree.ElementTree as ET
 
-from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers, EXEMPT_CATEGORIES, VATEX_CATEGORY, DEFAULT_EXEMPTION_TEXT
+from .model import Invoice, Party, money, validate_country_code, validate_currency_code, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers, EXEMPT_CATEGORIES, VATEX_CATEGORY, DEFAULT_EXEMPTION_TEXT, validate_peppol_type_code_countries
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -108,6 +108,7 @@ def to_cii(inv: Invoice) -> bytes:
     if peppol:
         validate_swedish_domestic_vat_rates(inv)
         validate_peppol_allowance_charge_reason_codes(inv)
+        validate_peppol_type_code_countries(inv)
         if not inv.buyer_reference and not inv.order_reference:
             raise ValueError("Peppol requires buyer_reference or order_reference")
         for role, party in (("seller", inv.seller), ("buyer", inv.buyer)):
