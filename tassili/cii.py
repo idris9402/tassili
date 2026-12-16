@@ -94,7 +94,7 @@ def _cii_allowance_charge(parent, ac, include_tax=True):
     return node
 
 
-def to_cii(inv: Invoice) -> bytes:
+def to_cii(inv: Invoice, peppol_context: bool = True) -> bytes:
     peppol = inv.profile == "peppol"
     validate_vat_category_o_identifiers(inv)
     if peppol and inv.seller.country == "DK" and inv.buyer.country == "DK":
@@ -125,7 +125,13 @@ def to_cii(inv: Invoice) -> bytes:
     root = ET.Element(_q("rsm:CrossIndustryInvoice"))
 
     ctx = _el(root, "rsm:ExchangedDocumentContext")
-    _el(_el(ctx, "ram:GuidelineSpecifiedDocumentContextParameter"), "ram:ID", PROFILE_EN16931)
+    if peppol and peppol_context:
+        # Peppol CII: business process (R001/R007) comes first, then the Peppol customization (R004)
+        from .ubl import PEPPOL_CUSTOMIZATION_ID, PEPPOL_PROFILE_ID
+        _el(_el(ctx, "ram:BusinessProcessSpecifiedDocumentContextParameter"), "ram:ID", PEPPOL_PROFILE_ID)
+        _el(_el(ctx, "ram:GuidelineSpecifiedDocumentContextParameter"), "ram:ID", PEPPOL_CUSTOMIZATION_ID)
+    else:
+        _el(_el(ctx, "ram:GuidelineSpecifiedDocumentContextParameter"), "ram:ID", PROFILE_EN16931)
 
     doc = _el(root, "rsm:ExchangedDocument")
     _el(doc, "ram:ID", inv.number)

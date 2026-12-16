@@ -80,6 +80,8 @@ jobs:
                       inv.actual_delivery_date = inv.issue_date
                       inv.delivery_country = "BE"
                   Path(f"out/cat-{cat}-{tc}-cii.xml").write_bytes(to_cii(inv))
+                  Path("out-ubl").mkdir(exist_ok=True)
+                  Path(f"out-ubl/cat-{cat}-{tc}-ubl.xml").write_bytes(to_ubl(inv))
           PY
 
       - name: veraPDF (PDF/A-3b)
@@ -151,27 +153,22 @@ jobs:
         run: |
           git clone --depth 1 --branch 3.1.0 --single-branch https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol
           test "$(git -C peppol rev-parse HEAD)" = "35f81dfd97a01043af84e4c546686fd6ff824877"
-          git -C peppol log -1 --format='Peppol pin: %H %cd %s'
-          git clone -q --bare https://github.com/OpenPEPPOL/peppol-bis-invoice-3.git peppol-all.git
-          git -C peppol-all.git for-each-ref --sort=-creatordate --count=15 --format='REF %(refname:short) %(objectname) %(creatordate:short)' refs/tags refs/heads
-          grep -rIl --exclude-dir=.git "3\.1\.0" peppol | head -5 || true
-          grep -rIh --exclude-dir=.git -m1 "3\.1\.0" peppol/rules/sch/PEPPOL-EN16931-UBL.sch peppol/README.md 2>/dev/null | head -3 || true
           test -f peppol/rules/sch/PEPPOL-EN16931-UBL.sch
+          test -f peppol/rules/sch/PEPPOL-EN16931-CII.sch
           git clone --depth 1 https://github.com/Schematron/stf.git schematron-stf
           cp -R schematron-stf/iso-schematron-xslt2/. peppol/schematron-skeleton/
 
           python - <<'PY'
           from pathlib import Path
           from saxonche import PySaxonProcessor
-          sch = Path("peppol/rules/sch/PEPPOL-EN16931-UBL.sch")
           compiler_xslt = Path("peppol/schematron-skeleton/iso_svrl_for_xslt2.xsl")
-          out = Path("peppol/PEPPOL-EN16931-UBL.xslt")
           with PySaxonProcessor(license=False) as proc:
-              compiler = proc.new_xslt30_processor().compile_stylesheet(
-                  stylesheet_file=str(compiler_xslt)
-              )
-              compiler.transform_to_file(source_file=str(sch), output_file=str(out))
-          assert out.exists() and out.stat().st_size > 0
+              compiler = proc.new_xslt30_processor().compile_stylesheet(stylesheet_file=str(compiler_xslt))
+              for syntax in ("UBL", "CII"):
+                  sch = Path(f"peppol/rules/sch/PEPPOL-EN16931-{syntax}.sch")
+                  out = Path(f"peppol/PEPPOL-EN16931-{syntax}.xslt")
+                  compiler.transform_to_file(source_file=str(sch), output_file=str(out))
+                  assert out.exists() and out.stat().st_size > 0, out
           PY
 
           python - <<'PY'
@@ -189,3 +186,6 @@ jobs:
           if not report.valid:
               raise SystemExit(1)
           PY
+
+          python scripts/check_schematron.py peppol/PEPPOL-EN16931-UBL.xslt out-ubl/*.xml out/peppol-ubl.xml
+          python scripts/check_schematron.py peppol/PEPPOL-EN16931-CII.xslt out/cat-*-cii.xml out/rich-cii.xml
