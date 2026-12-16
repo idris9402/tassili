@@ -345,3 +345,17 @@ def test_slovak_domestic_peppol_warnings_sk_r():
         p.address, p.city, p.postcode = "Main 1", "Bratislava", "81101"
     text = " ".join(validate(inv, "peppol")["warnings"])
     assert "SK-R" not in text
+
+
+def test_spanish_vatex_codes_must_match_category():
+    import xml.etree.ElementTree as ET
+    from tassili import to_ubl
+    from tassili.cii import NS
+    line = {"description": "Item", "quantity": 1, "unit_price": 10, "vat_rate": 0}
+    ok = peppol_invoice(lines=[dict(line, vat_category="E")], vat_exemption_reason="VATEX-ES-IVA20")
+    root = ET.fromstring(to_cii(ok))
+    assert root.find(".//ram:ApplicableTradeTax/ram:ExemptionReasonCode", NS).text == "VATEX-ES-IVA20"
+    to_ubl(ok)
+    for fn in (to_cii, to_ubl):
+        with pytest.raises(ValueError, match="requires VAT category"):
+            fn(peppol_invoice(lines=[dict(line, vat_category="E")], vat_exemption_reason="VATEX-ES-N1"))
