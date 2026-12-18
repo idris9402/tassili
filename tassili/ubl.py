@@ -4,7 +4,7 @@ from decimal import Decimal
 from .model import money
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
-from .model import validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers, EXEMPT_CATEGORIES, VATEX_CATEGORY, DEFAULT_EXEMPTION_TEXT, validate_peppol_type_code_countries
+from .model import validate_peppol_scheme_identifier, validate_country_code, validate_currency_code, validate_peppol_type_code, validate_peppol_vat_id, validate_swedish_vat_id, validate_swedish_domestic_vat_rates, is_credit_note_type, validate_eas_endpoint, validate_eas_scheme, validate_payment_means_code, validate_unit_code, validate_vat_category, validate_peppol_allowance_charge_reason_codes, validate_vat_category_o_identifiers, EXEMPT_CATEGORIES, VATEX_CATEGORY, DEFAULT_EXEMPTION_TEXT, validate_peppol_type_code_countries
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 CN = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
@@ -116,16 +116,18 @@ def _party(parent, name, party, require_endpoint=False):
 def _allowance_charge(parent, ac, currency, include_tax_category):
     node = _a(parent, "AllowanceCharge")
     _e(node, "ChargeIndicator", "true" if ac.charge_indicator else "false")
-    _amount(node, "Amount", ac.amount, currency)
-    if ac.percentage is not None:
-        _e(node, "MultiplierFactorNumeric", f"{ac.percentage:.2f}")
-        _amount(node, "BaseAmount", ac.base_amount, currency)
     reason = str(ac.reason or "").strip()
     if not reason:
         raise ValueError("allowance/charge reason is required")
-    _e(node, "AllowanceChargeReason", reason)
+    # UBL sequence: ChargeIndicator, ReasonCode, Reason, MultiplierFactorNumeric, Amount, BaseAmount
     if getattr(ac, "reason_code", None):
         _e(node, "AllowanceChargeReasonCode", ac.reason_code)
+    _e(node, "AllowanceChargeReason", reason)
+    if ac.percentage is not None:
+        _e(node, "MultiplierFactorNumeric", f"{ac.percentage:.2f}")
+    _amount(node, "Amount", ac.amount, currency)
+    if ac.percentage is not None:
+        _amount(node, "BaseAmount", ac.base_amount, currency)
     if include_tax_category:
         tax_category = _a(node, "TaxCategory")
         _e(tax_category, "ID", validate_vat_category(ac.vat_category))
@@ -185,7 +187,8 @@ def to_ubl(invoice):
 
     # UBL 2.1 Invoice/CreditNote use a strict xsd:sequence.
     # Keep optional header fields in the normative order before party/payment totals.
-    if invoice.due_date:
+    # CreditNote has no root DueDate in UBL 2.1: it goes in PaymentMeans/PaymentDueDate.
+    if invoice.due_date and not credit:
         _e(root, "DueDate", invoice.due_date.isoformat())
 
     _e(root, "CreditNoteTypeCode" if credit else "InvoiceTypeCode", invoice.type_code)
@@ -269,7 +272,10 @@ def to_ubl(invoice):
         raise ValueError("payment_bic must not be empty")
     if invoice.payment_proprietary_id is not None and not payment_proprietary_id:
         raise ValueError("payment_proprietary_id must not be empty")
-    if payment_iban or invoice.payment_means_code or invoice.payment_id or payment_bic or payment_proprietary_id:
+    has_payment = bool(payment_iban or invoice.payment_means_code or invoice.payment_id or payment_bic or payment_proprietary_id)
+    if credit and invoice.due_date and not has_payment:
+        raise ValueError("a credit note due date is written in PaymentMeans: provide payment details (e.g. payment_iban)")
+    if has_payment:
         payment = _a(root, "PaymentMeans")
         payment_code = validate_payment_means_code(invoice.payment_means_code or "58")
         if peppol and invoice.seller.country == "DK":
@@ -277,6 +283,8 @@ def to_ubl(invoice):
             if payment_code not in allowed_dk:
                 raise ValueError("Danish suppliers may only use Peppol payment means codes 1, 10, 31, 42, 48, 49, 50, 58, 59, 93 or 97")
         _e(payment, "PaymentMeansCode", payment_code)
+        if credit and invoice.due_date:
+            _e(payment, "PaymentDueDate", invoice.due_date.isoformat())
         if invoice.payment_id is not None:
             payment_id = str(invoice.payment_id).strip()
             if not payment_id:
@@ -422,12 +430,12 @@ def to_ubl(invoice):
 
     monetary = _a(root, "LegalMonetaryTotal")
     _amount(monetary, "LineExtensionAmount", sum((ln.net for ln in invoice.lines), Decimal("0")), currency)
+    _amount(monetary, "TaxExclusiveAmount", invoice.total_net, currency)
+    _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, currency)
     if invoice.allowances:
         _amount(monetary, "AllowanceTotalAmount", sum((ac.amount for ac in invoice.allowances), Decimal("0")), currency)
     if invoice.charges:
         _amount(monetary, "ChargeTotalAmount", sum((ac.amount for ac in invoice.charges), Decimal("0")), currency)
-    _amount(monetary, "TaxExclusiveAmount", invoice.total_net, currency)
-    _amount(monetary, "TaxInclusiveAmount", invoice.total_gross, currency)
     if invoice.prepaid_amount:
         _amount(monetary, "PrepaidAmount", invoice.prepaid_amount, currency)
     _amount(monetary, "PayableAmount", invoice.amount_due, currency)
@@ -471,6 +479,8 @@ def to_ubl(invoice):
 
         price = _a(line_node, "Price")
         _amount(price, "PriceAmount", line.unit_price, currency)
+        if line.price_base_quantity is not None:
+            _e(price, "BaseQuantity", line.price_base_quantity, unitCode=validate_unit_code(line.price_base_unit or line.unit))
         if line.gross_price is not None:
             discount = money(line.gross_price - line.unit_price)
             if discount > 0:
@@ -478,7 +488,5 @@ def to_ubl(invoice):
                 _e(price_ac, "ChargeIndicator", "false")
                 _amount(price_ac, "Amount", discount, currency)
                 _amount(price_ac, "BaseAmount", line.gross_price, currency)
-        if line.price_base_quantity is not None:
-            _e(price, "BaseQuantity", line.price_base_quantity, unitCode=validate_unit_code(line.price_base_unit or line.unit))
 
     return tostring(root, encoding="utf-8", xml_declaration=True)
