@@ -5,6 +5,7 @@
 - CII: element order follows the UN/CEFACT D16B sequences (settlement, payment terms, monetary summation, line prices, delivery); CI validates generated CII against the official XSD.
 - Stricter rules: VAT category O forbids seller/buyer VAT identifiers (BR-O-02..04); seller needs a VAT or registration identifier (BR-CO-26); VATEX codes must match the VAT category (including the Spanish codes); Peppol allowance reason codes (UNCL5189 subset); Belgian and Luxembourg VAT checksums (R062, R058); type codes 326/384/389 restricted by country (P0112); SK-R-001..007 warnings; CII payment means require an account only for codes 30 and 58.
 - VATEX and exemption constants are now shared by CII and UBL.
+- UBL: element order fixed for `AllowanceCharge`, `LegalMonetaryTotal` and `Price`; a credit note's due date is written in `PaymentMeans/PaymentDueDate` (a CreditNote has no root `DueDate`) and needs payment details; missing import on the Danish Peppol path.
 - `prepaid_amount` (BT-113): amount already paid (deposit, invoice settled at issue). The amount due (BT-115) is the total with VAT minus this amount, in CII (`TotalPrepaidAmount`), UBL (`PrepaidAmount`), the PDF and `tassili check`.
 - `preceding_invoice` / `preceding_invoice_date` (BT-25 / BT-26): a credit note can reference the original invoice (CII `InvoiceReferencedDocument`, UBL `BillingReference`). `validate` warns when a 381 credit note has none.
 - `vat_exemption_reason` (BT-120, falls back to `note`): written as the exemption reason for categories E, AE, K, G and O, in CII and UBL.
