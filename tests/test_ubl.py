@@ -168,10 +168,25 @@ def test_credit_note_header_sequence():
     root = ET.fromstring(to_ubl(invoice))
 
     tags = [child.tag.split("}")[-1] for child in root]
-    assert tags.index("IssueDate") < tags.index("DueDate")
-    assert tags.index("DueDate") < tags.index("CreditNoteTypeCode")
+    assert "DueDate" not in tags            # not allowed at the root of a CreditNote
+    assert tags.index("IssueDate") < tags.index("CreditNoteTypeCode")
     assert tags.index("CreditNoteTypeCode") < tags.index("Note")
     assert tags.index("Note") < tags.index("DocumentCurrencyCode")
+    due = root.find("cac:PaymentMeans/cbc:PaymentDueDate", NS)
+    assert due is not None and due.text == "2026-12-31"
+    means = [c.tag.split("}")[-1] for c in root.find("cac:PaymentMeans", NS)]
+    assert means.index("PaymentMeansCode") < means.index("PaymentDueDate")
+
+
+def test_ubl_monetary_total_and_allowance_order():
+    from tassili.model import AllowanceCharge
+    invoice = inv()
+    invoice.allowances = [AllowanceCharge(charge_indicator=False, amount=Decimal("1.00"), reason="Discount", reason_code="95")]
+    root = ET.fromstring(to_ubl(invoice))
+    tags = [c.tag.split("}")[-1] for c in root.find("cac:LegalMonetaryTotal", NS)]
+    assert tags.index("TaxExclusiveAmount") < tags.index("TaxInclusiveAmount") < tags.index("AllowanceTotalAmount") < tags.index("PayableAmount")
+    ac = [c.tag.split("}")[-1] for c in root.find("cac:AllowanceCharge", NS)]
+    assert ac.index("ChargeIndicator") < ac.index("AllowanceChargeReasonCode") < ac.index("AllowanceChargeReason") < ac.index("Amount")
 
 
 def test_ubl_nested_sequences_payment_party_and_line():
