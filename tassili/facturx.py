@@ -11,9 +11,10 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from .pdf import FACTURX_FILENAME, extract_xml
 from .validation import Finding, ValidationReport, validate_cii
 
+# pdf.py needs the optional "pdf" extra, so it is only imported when a PDF is read.
+FACTURX_FILENAME = "factur-x.xml"
 FACTURX_PROFILES = {"MINIMUM", "BASIC WL", "BASIC", "EN 16931", "EXTENDED"}
 
 
@@ -108,6 +109,8 @@ def validate_facturx(
         ))
 
     semantic_required = inspection.profile in {"EN 16931", "EXTENDED"}
+
+    from .pdf import extract_xml
 
     xml = extract_xml(pdf_bytes)
     if xml is None:

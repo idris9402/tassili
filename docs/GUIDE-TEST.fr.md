@@ -60,7 +60,7 @@ Pour valider le XML contre les artefacts officiels (XSD, EN 16931, Peppol), voir
 3. Un message d'erreur peu clair.
 4. Ce que vos clients attendent en entrée (Excel, CSV, export de leur logiciel).
 
-Des cas types fictifs sont dans `examples/cas-types/` (franchise en base, plusieurs taux de TVA, facture finale après acompte, facture déjà réglée, avoir 381 avec référence). Dans la validation automatique du projet, les XML CII sont contrôlés contre le schéma officiel et les règles EN 16931 ; les règles Peppol complètes ne sont exécutées que sur un exemple UBL. Pas encore gérés : la facture d'acompte elle-même et l'avoir 503. Dites-nous si c'est bloquant.
+Des cas types fictifs sont dans `examples/cas-types/` (franchise en base, plusieurs taux de TVA, facture finale après acompte, facture déjà réglée, avoir 381 avec référence). Dans la validation automatique du projet, des exemples UBL et CII de chaque catégorie de TVA sont contrôlés contre le schéma officiel, les règles EN 16931 et les règles Peppol 3.1.0. Pas encore gérés : la facture d'acompte elle-même et l'avoir 503. Dites-nous si c'est bloquant.
 
 ## 5. Envoyer un retour
 
