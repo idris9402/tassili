@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (2026-12-24)
+- Fix: the core install (`pip install -e .`) no longer needs the `pdf` extra. In 0.2.0, every `tassili` command failed with `No module named 'pikepdf'`. CI now tests the core-only install.
+- CLI: a short French message for an unreadable input file or invalid JSON instead of a traceback.
+
 ## 0.2.0 (2026-12-16)
 - Peppol BIS Billing 3.1.0: conformance CI is pinned to the real 3.1.0 tag (it used an older commit) and now runs the Peppol Schematron on UBL and CII samples for every VAT category. CII for the `peppol` profile now carries the Peppol business process and customization IDs; Factur-X PDFs keep the plain EN 16931 context (`to_cii(inv, peppol_context=False)`).
 - CII: element order follows the UN/CEFACT D16B sequences (settlement, payment terms, monetary summation, line prices, delivery); CI validates generated CII against the official XSD.
