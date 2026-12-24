@@ -14,3 +14,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev,pdf]"
       - run: pytest -q
+  core-install:   # the quick start: no optional dependency
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: tassili check examples/facture.json
+      - run: tassili convert examples/facture.json -o out/
+      - run: tassili convert examples/facture.json -o out/ --format ubl

@@ -136,13 +136,18 @@ def main(argv=None):
     if a.cmd in {"validate", "validate-xml"}:
         return _validate_xml(a)
 
-    if a.cmd == "batch":
-        invoices = load_csv(a.file, a.seller)
-    elif a.cmd == "batch-xlsx":
-        from .xlsx_import import load_xlsx
-        invoices = load_xlsx(a.file, a.seller)
-    else:
-        invoices = [Invoice.from_json(a.file)]
+    try:
+        if a.cmd == "batch":
+            invoices = load_csv(a.file, a.seller)
+        elif a.cmd == "batch-xlsx":
+            from .xlsx_import import load_xlsx
+            invoices = load_xlsx(a.file, a.seller)
+        else:
+            invoices = [Invoice.from_json(a.file)]
+    except OSError as exc:
+        sys.exit(f"Impossible de lire le fichier : {exc.filename or a.file}")
+    except json.JSONDecodeError as exc:
+        sys.exit(f"JSON invalide, ligne {exc.lineno}, colonne {exc.colno} : vérifiez les virgules et les guillemets.")
 
     failed = 0
     for inv in invoices:
